@@ -28,4 +28,4 @@ Notes: Grove 5V is a power pin, not 5V-tolerant GPIO. GPIO1/2 are general PORT.C
   - `atoms3-lite-50787dcd1b64` — MAC 50:78:7D:CD:1B:64, config `esphome/atoms3-lite-50787dcd1b64.yaml`, per-unit doc `esphome/atoms3-lite-50787dcd1b64.md` (onboarded 2026-12-17).
 
 ## Known issues / notes
-- No known hardware issues recorded yet. Update this file when more is learned.
+- **Voice Pyramid (AtomS3R feature-parity) not supported (2026-12-17):** AtomS3-Lite has no PSRAM. The AtomS3R Voice Pyramid ESPHome stack (`esp_audio_stack`/`esp_aec` + sendspin/mixer/resampler) requires PSRAM and fails validation on AtomS3-Lite (`This option requires component psram`). Draft config was not applied/flashed. Keep AtomS3-Lite on non-voice baseline; use an AtomS3R + Voice Pyramid for full voice features.
