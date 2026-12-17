@@ -1,0 +1,11 @@
+# Feature — M5Stack AtomS3-Lite built-in RGB status LED.
+# Single WS2812C-2020 on GPIO35. Exposed as a controllable light in HA.
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: status_rgb
+    name: Status RGB LED
+    pin: GPIO35
+    num_leds: 1
+    chipset: ws2812
+    rgb_order: GRB

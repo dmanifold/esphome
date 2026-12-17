@@ -38,6 +38,7 @@ M5Stack documentation for devices in this ESPHome install. Wording follows M5Sta
 | Tab5 (SKU C145/K145) | ESP32-P4NRW32 main controller + ESP32-C6-MINI-1U wireless module | `esphome/m5stack-tab5-30eda0eadcc0.yaml` | 5" touch device; see `devices/tab5.md` |
 | Atom Matrix v1 (SKU C008-B) | ESP32-PICO-D4 | `esphome/atom-matrix-10061c0b007c.yaml` | Installed unit; see device record |
 | Atom Matrix v1.1 (SKU C008-B-V11) | ESP32-PICO-D4 | `esphome/atom-matrix-f8b3b7187318.yaml` | Installed unit; see device record |
+| AtomS3-Lite (SKU C124) | ESP32-S3FN8 | `esphome/atoms3-lite-<mac12lower>.yaml` (when onboarded) | USB/JTAG; see `devices/atoms3-lite.md` |
 
 ## Reference devices (not installed)
 

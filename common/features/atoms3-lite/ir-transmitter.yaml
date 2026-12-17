@@ -1,0 +1,7 @@
+# Feature — M5Stack AtomS3-Lite built-in IR transmitter (GPIO4).
+# Exposes a remote_transmitter for use by IR actions in Home Assistant.
+
+remote_transmitter:
+  id: ir_tx
+  pin: GPIO4
+  carrier_duty_percent: 50%

@@ -14,6 +14,7 @@ Local copies in `docs/*/datasheets/`. This maps each downloaded file to its orig
 | [`m5stack/datasheets/AtomS3R_Model_Size.pdf`](m5stack/datasheets/AtomS3R_Model_Size.pdf) | https://docs.m5stack.com/en/core/AtomS3R (exact download URL not recorded) |
 | [`m5stack/datasheets/AtomS3R_Schematics.pdf`](m5stack/datasheets/AtomS3R_Schematics.pdf) | https://docs.m5stack.com/en/core/AtomS3R / https://github.com/m5stack/M5_Hardware (exact download URL not recorded) |
 | [`m5stack/datasheets/AtomS3R_Voice_Pyramid_HA_App.pdf`](m5stack/datasheets/AtomS3R_Voice_Pyramid_HA_App.pdf) | https://docs.m5stack.com/en/homeassistant/applications/voice_assistant/atoms3r_voice_pyramid (exact download URL not recorded) |
+| [`m5stack/datasheets/AtomS3-Lite_Schematics.pdf`](m5stack/datasheets/AtomS3-Lite_Schematics.pdf) | https://m5stack-doc.oss-cn-shenzhen.aliyuncs.com/471/Sch_M5_AtomS3_v1.0.pdf (from https://docs.m5stack.com/en/core/AtomS3-Lite) |
 | [`m5stack/datasheets/BMI270_Datasheet.pdf`](m5stack/datasheets/BMI270_Datasheet.pdf) | https://www.bosch-sensortec.com/products/motion-sensors/imus/bmi270/ (Bosch Sensortec; exact download URL not recorded) |
 | [`m5stack/datasheets/BMM150_Datasheet.pdf`](m5stack/datasheets/BMM150_Datasheet.pdf) | https://www.bosch-sensortec.com/products/motion-sensors/magnetometers/bmm150/ (Bosch Sensortec; exact download URL not recorded) |
 | [`m5stack/datasheets/ES7210_Datasheet.pdf`](m5stack/datasheets/ES7210_Datasheet.pdf) | https://www.everest-semi.com/ (Everest-semi; exact download URL not recorded) |

@@ -20,6 +20,13 @@ flowchart TB
     A3_NOTE["Peripherals: 128x128 IPS (ST7735), LP5562, BMI270, button\nVoice Pyramid: ES7210+ES8311+SI5351+AW87559, STM32 touch/RGB, speaker/mic"]
   end
 
+  subgraph A3L["M5Stack AtomS3-Lite (1 unit)\n50787DCD1B64"]
+    A3L_PWR["Power: 5V USB-C / Grove"]
+    A3L_CPU["Compute: ESP32-S3FN8\nXtensa LX7 dual-core 240MHz, Wi-Fi/BLE 5"]
+    A3L_MEM["Memory: 8MB Flash, no PSRAM"]
+    A3L_NOTE["Peripherals: WS2812C RGB LED (GPIO35), button (GPIO41), IR TX (GPIO4), Grove/bottom GPIO"]
+  end
+
   subgraph GM["GeekMagic SmallTV (2 units)\n244CAB6CB028, 5002917A3014"]
     GM_PWR["Power: 5V USB"]
     GM_CPU["Compute: ESP8266 ESP-12E (ESP8266EX)\n80MHz, Wi-Fi"]

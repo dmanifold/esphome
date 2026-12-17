@@ -1,0 +1,19 @@
+# Building block — M5Stack AtomS3-Lite board definition.
+# Hardware: ESP32-S3FN8 (8MB flash, no PSRAM), single WS2812C-2020 RGB status LED
+# (GPIO35), user button (GPIO41), IR transmitter (GPIO4), HY2.0-4P Grove
+# (G1/G2/5V/GND), bottom GPIO5/6/7/8/38/39.
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+
+text_sensor:
+  - platform: template
+    name: Board
+    entity_category: diagnostic
+    update_interval: never
+    lambda: |-
+      return {"M5Stack AtomS3-Lite (ESP32-S3FN8, 8MB flash)"};

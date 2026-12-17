@@ -1,0 +1,14 @@
+# Feature — M5Stack AtomS3-Lite user button.
+# The built-in button is on GPIO41 (active low, pull-up).
+
+binary_sensor:
+  - platform: gpio
+    name: Button
+    pin:
+      number: GPIO41
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    filters:
+      - delayed_off: 10ms
