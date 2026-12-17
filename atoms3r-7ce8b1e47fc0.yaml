@@ -1,6 +1,7 @@
-# M5Stack AtomS3R
+# M5Stack AtomS3R + Voice Pyramid
 # Hardware: ESP32-S3-PICO-1-N8R8, 0.85" 128x128 ST7735, LP5562 backlight (I2C),
-#           BMI270 IMU, user button GPIO41.
+#           BMI270 IMU, user button GPIO41, M5Stack Voice Pyramid (ES7210/ES8311/
+#           SI5351/AW87559/STM32 touch+RGB).
 
 substitutions:
   fallback_ap_ssid: "AtomS3R Fallback"
@@ -14,5 +15,4 @@ packages:
   connectivity: !include common/blocks/connectivity.yaml
   diagnostics: !include common/blocks/diagnostics.yaml
   board: !include common/blocks/boards/atoms3r.yaml
-  display: !include common/features/atoms3r/display.yaml
-  button: !include common/features/atoms3r/button.yaml
+  voice_pyramid: !include common/features/atoms3r/voice-pyramid.yaml
