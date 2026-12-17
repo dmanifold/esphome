@@ -3,9 +3,9 @@ secrets.yaml
 secrets*.yaml
 *.key
 *.pem
+*.bin
 
 # Device Builder / ESPHome generated state — never commit
 .device-builder*.json
 .device-builder*.json.lock
-.device-builder-*.bin
 .esphome/
