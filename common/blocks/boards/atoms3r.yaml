@@ -15,14 +15,14 @@ psram:
 
 # Internal bus: LP5562 backlight (0x30) and BMI270 IMU (0x68).
 i2c:
-  id: bsp_bus
-  sda:
-    number: GPIO45
-    ignore_strapping_warning: true
-  scl:
-    number: GPIO0
-    ignore_strapping_warning: true
-  scan: true
+  - id: bsp_bus
+    sda:
+      number: GPIO45
+      ignore_strapping_warning: true
+    scl:
+      number: GPIO0
+      ignore_strapping_warning: true
+    scan: true
 
 spi:
   clk_pin: GPIO15

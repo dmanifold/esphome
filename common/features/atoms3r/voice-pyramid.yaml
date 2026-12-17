@@ -1,0 +1,823 @@
+# Feature — M5Stack AtomS3R + Voice Pyramid voice assistant.
+# Tailored for this install from M5Stack's official atoms3r-voice-pyramid-satellite
+# package (m5stack/esphome-yaml, 2026.11.3) to fit repo conventions:
+# - keeps device identity/connectivity/diagnostics in existing blocks
+# - no improv/BLE provisioning, no name_add_mac_suffix, no secrets in file
+# - uses ST7735 CUSTOM display init (known working on these units)
+#
+# Hardware (AtomS3R + Voice Pyramid base):
+#   ESP32-S3-PICO-1-N8R8, PSRAM octal 8MB
+#   I2C bsp_bus (GPIO45/0): LP5562 backlight (0x30), BMI270 (0x68, not configured)
+#   I2C ext_bus (GPIO38/39): ES8311 DAC (0x18), ES7210 ADC (0x40), SI5351 (0x60),
+#                           AW87559 amp (0x5B), STM32 touch/RGB (0x1A), Pi4IOE5V6408 (0x43)
+#   SPI (GPIO15/21): ST7735 128x128 LCD (DC GPIO42, RST GPIO48, CS GPIO14)
+#   I2S: BCLK GPIO6 / LRCLK GPIO8 / DIN GPIO5 / DOUT GPIO7 (MCLK from SI5351 CLK1 6.144MHz)
+#   Button: GPIO41 (active low)
+
+substitutions:
+  # LCD panel fitted on the unit: gc9107 or st7735
+  lcd_variant: st7735
+
+  # Audio files
+  wake_word_trigger_sound_file: https://github.com/esphome/home-assistant-voice-pe/raw/dev/sounds/wake_word_triggered.flac
+  timer_finished_sound_file: https://github.com/esphome/home-assistant-voice-pe/raw/dev/sounds/timer_finished.flac
+  error_cloud_expired_file: https://github.com/esphome/home-assistant-voice-pe/raw/dev/sounds/error_cloud_expired.mp3
+
+  stop_model_file: https://github.com/kahrendt/microWakeWord/releases/download/stop/stop.json
+
+  # Voice assistant phases
+  voice_assist_idle_phase_id: "1"
+  voice_assist_listening_phase_id: "2"
+  voice_assist_thinking_phase_id: "3"
+  voice_assist_replying_phase_id: "4"
+  voice_assist_not_ready_phase_id: "10"
+  voice_assist_error_phase_id: "11"
+  voice_assist_muted_phase_id: "12"
+  voice_assist_timer_finished_phase_id: "20"
+
+  # Casita animations (M5Stack)
+  loading_animation_file: https://raw.githubusercontent.com/m5stack/esphome-yaml/main/img/loading.eaf
+  idle_animation_file: https://raw.githubusercontent.com/m5stack/esphome-yaml/main/img/idle.eaf
+  listening_animation_file: https://raw.githubusercontent.com/m5stack/esphome-yaml/main/img/listening.eaf
+  thinking_animation_file: https://raw.githubusercontent.com/m5stack/esphome-yaml/main/img/thinking.eaf
+  replying_animation_file: https://raw.githubusercontent.com/m5stack/esphome-yaml/main/img/replying.eaf
+  error_animation_file: https://raw.githubusercontent.com/m5stack/esphome-yaml/main/img/error.eaf
+
+external_components:
+  - source: github://m5stack/esphome@m5-dev
+    components: [lp5562]
+    refresh: 0s
+  - source: github://m5stack/esphome@feat-voice-pyramid
+    components: [m5_voice_pyramid_kit, aw87559, si5351, m5_atoms3_voice_ui]
+    refresh: 0s
+  - source: github://n-IA-hane/esphome-audio-stack@v2026.12.0
+    components:
+      - esp_audio_stack
+      - esp_aec
+
+esphome:
+  on_boot:
+    priority: 500
+    then:
+      - script.execute: control_pyramid_leds
+      - delay: 30s
+      - if:
+          condition:
+            lambda: return id(init_in_progress);
+          then:
+            - lambda: id(init_in_progress) = false;
+
+# External I2C bus (Voice Pyramid base). bsp_bus/SPI are provided by the board block.
+i2c:
+  - id: ext_bus
+    sda: GPIO38
+    scl: GPIO39
+    frequency: 400kHz
+
+# Echo Pyramid STM32 controller (touch + addressable RGB + speaker reset)
+m5_voice_pyramid_kit:
+  id: pyramid
+  i2c_id: ext_bus
+  address: 0x1A
+  update_interval: 30ms
+  swipe_timeout: 500ms
+
+pi4ioe5v6408:
+  - id: pi4ioe5v6408_hub
+    i2c_id: ext_bus
+    address: 0x43
+
+aw87559:
+  id: audio_amp
+  i2c_id: ext_bus
+  address: 0x5B
+  pa_gain: 24dB
+  reset_pin:
+    m5_voice_pyramid_kit_id: pyramid
+    number: 0
+
+si5351:
+  id: clock_gen
+  i2c_id: ext_bus
+  address: 0x60
+  variant: a
+  package: msop10
+  crystal:
+    frequency: 27MHz
+    load_capacitance: 10pF
+  clocks:
+    - pin: CLK1
+      frequency: 6.144MHz
+
+esp_aec:
+  id: aec
+  sample_rate: 16000
+  mode: fd_low_cost
+  filter_length: 4
+
+esp_audio_stack:
+  id: audio_stack
+  sample_rate: 48000
+  output_sample_rate: 16000
+  bits_per_sample: 16
+  slot_bit_width: 16
+  mclk_multiple: 128
+  processor_id: aec
+  use_tdm_reference: true
+  tdm_total_slots: 4
+  tdm_mic_slots: [0]
+  tdm_ref_slot: 1
+  tdm_tx_slot: 0
+  buffers_in_psram: true
+  audio_task_stack_in_psram: true
+  telemetry: false
+  i2s_bclk_pin: GPIO6
+  i2s_lrclk_pin: GPIO8
+  i2s_din_pin: GPIO5
+  i2s_dout_pin: GPIO7
+  codec:
+    i2c_id: ext_bus
+    input:
+      type: es7210
+      address: 0x40
+      gain_db: 24.0
+      mic_selected: 0x05
+    output:
+      type: es8311
+      address: 0x18
+      use_mclk: true
+  on_amplifier_required:
+    then:
+      - switch.turn_on: speaker_enable
+  on_amplifier_idle:
+    then:
+      - switch.turn_off: speaker_enable
+
+microphone:
+  - platform: esp_audio_stack
+    id: voice_mic
+    esp_audio_stack_id: audio_stack
+
+speaker:
+  - platform: esp_audio_stack
+    id: voice_spk
+    esp_audio_stack_id: audio_stack
+    sample_rate: 48000
+    bits_per_sample: 16
+    timeout: 1s
+  - platform: mixer
+    id: audio_mixer
+    output_speaker: voice_spk
+    bits_per_sample: 16
+    num_channels: 1
+    task_stack_in_psram: true
+    source_speakers:
+      - id: announcement_mixing_input
+        timeout: never
+      - id: media_mixing_input
+        timeout: never
+  - platform: resampler
+    id: announcement_resampling_speaker
+    output_speaker: announcement_mixing_input
+    bits_per_sample: 16
+    sample_rate: 48000
+  - platform: resampler
+    id: media_resampling_speaker
+    output_speaker: media_mixing_input
+    bits_per_sample: 16
+    sample_rate: 48000
+
+audio_file:
+  - id: wake_word_sound
+    file: ${wake_word_trigger_sound_file}
+  - id: error_cloud_sound
+    file: ${error_cloud_expired_file}
+  - id: timer_finished_sound
+    file: ${timer_finished_sound_file}
+
+media_source:
+  - platform: audio_file
+    id: audio_file_announcement_source
+  - platform: audio_http
+    id: http_announcement_source
+    buffer_size: 250000
+  - platform: audio_http
+    id: http_media_source
+    buffer_size: 500000
+  - platform: sendspin
+    id: sendspin_media_source
+    codecs: [FLAC, PCM]
+
+sendspin:
+  id: sendspin_hub
+  task_stack_in_psram: true
+
+media_player:
+  - platform: sendspin
+    id: sendspin_group_media_player
+  - platform: speaker_source
+    id: external_media_player
+    name: Media Player
+    announcement_pipeline:
+      speaker: announcement_resampling_speaker
+      format: FLAC
+      sample_rate: 48000
+      num_channels: 1
+      sources:
+        - audio_file_announcement_source
+        - http_announcement_source
+    media_pipeline:
+      format: FLAC
+      sample_rate: 48000
+      num_channels: 2
+      speaker: media_resampling_speaker
+      sources:
+        - http_media_source
+        - sendspin_media_source
+    volume_increment: 0.05
+    volume_min: 0.0
+    volume_max: 1.0
+    volume_initial: 0.10
+    on_announcement:
+      - mixer_speaker.apply_ducking:
+          id: media_mixing_input
+          decibel_reduction: 20
+          duration: 0.0s
+    on_state:
+      - if:
+          condition:
+            and:
+              - switch.is_off: timer_ringing
+              - not:
+                  voice_assistant.is_running:
+              - not:
+                  media_player.is_announcing: external_media_player
+          then:
+            - mixer_speaker.apply_ducking:
+                id: media_mixing_input
+                decibel_reduction: 0
+                duration: 1.0s
+      - script.execute: control_pyramid_leds
+
+micro_wake_word:
+  id: mww
+  microphone: voice_mic
+  stop_after_detection: false
+  models:
+    - model: okay_nabu
+      id: okay_nabu
+    - model: hey_jarvis
+      id: hey_jarvis
+    - model: ${stop_model_file}
+      id: stop
+      internal: true
+  vad:
+  on_wake_word_detected:
+    - if:
+        condition:
+          switch.is_off: mute
+        then:
+          - if:
+              condition:
+                switch.is_on: timer_ringing
+              then:
+                - switch.turn_off: timer_ringing
+              else:
+                - if:
+                    condition:
+                      voice_assistant.is_running:
+                    then:
+                      voice_assistant.stop:
+                    else:
+                      - if:
+                          condition:
+                            media_player.is_announcing:
+                              id: external_media_player
+                          then:
+                            - media_player.stop:
+                                announcement: true
+                                id: external_media_player
+                          else:
+                            - if:
+                                condition:
+                                  switch.is_on: wake_sound
+                                then:
+                                  - script.execute:
+                                      id: play_sound
+                                      priority: true
+                                      sound_file: "wake_word_sound"
+                                  - delay: 300ms
+                            - voice_assistant.start:
+                                wake_word: !lambda return wake_word;
+
+voice_assistant:
+  id: va
+  microphone: voice_mic
+  media_player: external_media_player
+  micro_wake_word: mww
+  use_wake_word: false
+  noise_suppression_level: 0
+  auto_gain: 0 dbfs
+  volume_multiplier: 1
+  on_tts_start:
+    - lambda: id(voice_assistant_phase) = ${voice_assist_replying_phase_id};
+    - script.execute: control_pyramid_leds
+  on_listening:
+    - lambda: id(voice_assistant_phase) = ${voice_assist_listening_phase_id};
+    - script.execute: control_pyramid_leds
+  on_stt_vad_end:
+    - lambda: id(voice_assistant_phase) = ${voice_assist_thinking_phase_id};
+    - script.execute: control_pyramid_leds
+  on_end:
+    - wait_until:
+        not:
+          voice_assistant.is_running:
+    - mixer_speaker.apply_ducking:
+        id: media_mixing_input
+        decibel_reduction: 0
+        duration: 1.0s
+    - if:
+        condition:
+          lambda: return id(voice_assistant_phase) == ${voice_assist_error_phase_id};
+        then:
+          - delay: 1s
+    - lambda: id(voice_assistant_phase) = ${voice_assist_idle_phase_id};
+    - script.execute: control_pyramid_leds
+  on_error:
+    - if:
+        condition:
+          and:
+            - lambda: return !id(init_in_progress);
+            - lambda: return code != "duplicate_wake_up_detected";
+            - lambda: return code != "stt-no-text-recognized";
+        then:
+          - lambda: id(voice_assistant_phase) = ${voice_assist_error_phase_id};
+    - if:
+        condition:
+          - lambda: return code == "cloud-auth-failed";
+        then:
+          - script.execute:
+              id: play_sound
+              priority: true
+              sound_file: "error_cloud_sound"
+          - script.execute: set_idle_or_mute_phase
+    - script.execute: control_pyramid_leds
+  on_client_connected:
+    - lambda: id(init_in_progress) = false;
+    - script.execute: set_idle_or_mute_phase
+    - script.execute: start_wake_word
+    - script.execute: control_pyramid_leds
+  on_client_disconnected:
+    - lambda: id(voice_assistant_phase) = ${voice_assist_not_ready_phase_id};
+    - voice_assistant.stop:
+    - script.execute: control_pyramid_leds
+  on_timer_finished:
+    - switch.turn_on: timer_ringing
+    - lambda: id(voice_assistant_phase) = ${voice_assist_timer_finished_phase_id};
+    - script.execute: control_pyramid_leds
+    - wait_until:
+        media_player.is_announcing:
+          id: external_media_player
+
+globals:
+  - id: init_in_progress
+    type: bool
+    restore_value: no
+    initial_value: "true"
+  - id: voice_assistant_phase
+    type: int
+    restore_value: no
+    initial_value: ${voice_assist_not_ready_phase_id}
+
+binary_sensor:
+  - platform: gpio
+    pin:
+      number: GPIO41
+      mode: INPUT_PULLUP
+      inverted: true
+    id: user_button
+    name: Button
+    on_multi_click:
+      - timing:
+          - ON for at least 50ms
+          - OFF for at least 50ms
+        then:
+          - switch.turn_off: timer_ringing
+  - platform: m5_voice_pyramid_kit
+    m5_voice_pyramid_kit_id: pyramid
+    touch: 1
+    name: "Touch 1"
+  - platform: m5_voice_pyramid_kit
+    m5_voice_pyramid_kit_id: pyramid
+    touch: 2
+    name: "Touch 2"
+  - platform: m5_voice_pyramid_kit
+    m5_voice_pyramid_kit_id: pyramid
+    touch: 3
+    name: "Touch 3"
+  - platform: m5_voice_pyramid_kit
+    m5_voice_pyramid_kit_id: pyramid
+    touch: 4
+    name: "Touch 4"
+
+sensor:
+  - platform: m5_voice_pyramid_kit
+    type: swipe_event
+    m5_voice_pyramid_kit_id: pyramid
+    name: "Touch Swipe Event"
+    entity_category: diagnostic
+    on_value:
+      then:
+        - if:
+            condition:
+              lambda: return x == 1;
+            then:
+              - script.execute: pyramid_volume_up
+        - if:
+            condition:
+              lambda: return x == 2;
+            then:
+              - script.execute: pyramid_volume_down
+        - if:
+            condition:
+              lambda: return x == 3;
+            then:
+              - script.execute: pyramid_brightness_up
+        - if:
+            condition:
+              lambda: return x == 4;
+            then:
+              - script.execute: pyramid_brightness_down
+
+switch:
+  - platform: aw87559
+    id: speaker_enable
+    name: "Speaker Enable"
+    icon: "mdi:volume-high"
+    restore_mode: RESTORE_DEFAULT_ON
+  - platform: template
+    id: mute
+    name: Mute Microphone
+    icon: "mdi:microphone-off"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+    on_turn_off:
+      - microphone.unmute:
+      - script.execute: start_wake_word
+      - script.execute: set_idle_or_mute_phase
+      - script.execute: control_pyramid_leds
+    on_turn_on:
+      - microphone.mute:
+      - script.execute: set_idle_or_mute_phase
+      - script.execute: control_pyramid_leds
+  - platform: template
+    id: timer_ringing
+    optimistic: true
+    internal: true
+    restore_mode: ALWAYS_OFF
+    on_turn_off:
+      - micro_wake_word.disable_model: stop
+      - script.execute: disable_repeat
+      - if:
+          condition:
+            media_player.is_announcing:
+              id: external_media_player
+          then:
+            - media_player.stop:
+                announcement: true
+                id: external_media_player
+      - mixer_speaker.apply_ducking:
+          id: media_mixing_input
+          decibel_reduction: 0
+          duration: 1.0s
+      - script.execute: control_pyramid_leds
+    on_turn_on:
+      - mixer_speaker.apply_ducking:
+          id: media_mixing_input
+          decibel_reduction: 20
+          duration: 0.0s
+      - micro_wake_word.enable_model: stop
+      - script.execute: ring_timer
+      - script.execute: control_pyramid_leds
+      - delay: 15min
+      - switch.turn_off: timer_ringing
+  - platform: template
+    id: wake_sound
+    name: Wake sound
+    icon: "mdi:bullhorn"
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+
+number:
+  - platform: esp_audio_stack
+    esp_audio_stack_id: audio_stack
+    mic_gain:
+      name: Mic Gain
+      min_value: -20
+      max_value: 30
+      initial_value: 24
+
+select:
+  - platform: template
+    name: Wake word sensitivity
+    id: wake_word_sensitivity
+    optimistic: true
+    restore_value: true
+    initial_option: Moderately sensitive
+    entity_category: config
+    options:
+      - Slightly sensitive
+      - Moderately sensitive
+      - Very sensitive
+    on_value:
+      - lambda: |-
+          if (x == "Slightly sensitive") {
+            id(okay_nabu).set_probability_cutoff(217);
+            id(hey_jarvis).set_probability_cutoff(247);
+          } else if (x == "Moderately sensitive") {
+            id(okay_nabu).set_probability_cutoff(176);
+            id(hey_jarvis).set_probability_cutoff(235);
+          } else if (x == "Very sensitive") {
+            id(okay_nabu).set_probability_cutoff(143);
+            id(hey_jarvis).set_probability_cutoff(212);
+          }
+  - platform: template
+    id: aec_mode_select
+    name: "AEC Mode"
+    entity_category: config
+    options:
+      - "sr_low_cost"
+      - "sr_high_perf"
+      - "voip_low_cost"
+      - "voip_high_perf"
+      - "fd_low_cost"
+      - "fd_high_perf"
+    initial_option: "sr_low_cost"
+    optimistic: false
+    restore_value: false
+    set_action:
+      - esp_aec.set_mode:
+          id: aec
+          mode: !lambda 'return x;'
+      - lambda: 'id(aec_mode_select).publish_state(id(aec).get_mode_name());'
+
+lp5562:
+  id: lp5562_led
+  i2c_id: bsp_bus
+  use_internal_clk: true
+  white_current: 17.5
+
+output:
+  - platform: lp5562
+    id: lp5562_white_channel
+    lp5562_id: lp5562_led
+    channel: white
+
+light:
+  - platform: monochromatic
+    name: "LCD Backlight"
+    output: lp5562_white_channel
+    icon: "mdi:television"
+    restore_mode: RESTORE_DEFAULT_ON
+  - platform: m5_voice_pyramid_kit
+    id: pyramid_rgb1
+    m5_voice_pyramid_kit_id: pyramid
+    channel: 1
+    name: "Pyramid RGB 1"
+    restore_mode: RESTORE_DEFAULT_OFF
+    default_transition_length: 0s
+    gamma_correct: 1.0
+  - platform: m5_voice_pyramid_kit
+    id: pyramid_rgb2
+    m5_voice_pyramid_kit_id: pyramid
+    channel: 2
+    name: "Pyramid RGB 2"
+    restore_mode: RESTORE_DEFAULT_OFF
+    default_transition_length: 0s
+    gamma_correct: 1.0
+
+display:
+  - platform: mipi_spi
+    id: atoms3r_lcd
+    spi_id: spihw
+    auto_clear_enabled: false
+    update_interval: never
+    model: CUSTOM
+    dc_pin: GPIO42
+    reset_pin: GPIO48
+    cs_pin: GPIO14
+    data_rate: 40MHz
+    dimensions:
+      width: 128
+      height: 128
+      offset_width: 2
+      offset_height: 1
+      pad_width: 2
+      pad_height: 3
+    invert_colors: true
+    init_sequence:
+      - [0x01]
+      - delay 150ms
+      - [0x11]
+      - delay 120ms
+      - [0xB1, 0x01, 0x2C, 0x2D]
+      - [0xB2, 0x01, 0x2C, 0x2D]
+      - [0xB3, 0x01, 0x2C, 0x2D, 0x01, 0x2C, 0x2D]
+      - [0xB4, 0x07]
+      - [0xC0, 0xA2, 0x02, 0x84]
+      - [0xC1, 0xC5]
+      - [0xC2, 0x0A, 0x00]
+      - [0xC3, 0x8A, 0x2A]
+      - [0xC4, 0x8A, 0xEE]
+      - [0xC5, 0x0E]
+      - [0x26, 0x08]
+
+m5_atoms3_voice_ui:
+  id: atoms3r_voice_ui
+  display_id: atoms3r_lcd
+  voice_assistant_id: va
+  frame_delay: 33ms
+  phase_id: voice_assistant_phase
+  phase_mapping:
+    idle: ${voice_assist_idle_phase_id}
+    listening: ${voice_assist_listening_phase_id}
+    thinking: ${voice_assist_thinking_phase_id}
+    replying: ${voice_assist_replying_phase_id}
+    loading: ${voice_assist_not_ready_phase_id}
+    error: ${voice_assist_error_phase_id}
+    muted: ${voice_assist_muted_phase_id}
+    timer_finished: ${voice_assist_timer_finished_phase_id}
+  animations:
+    idle: ${idle_animation_file}
+    listening: ${listening_animation_file}
+    thinking: ${thinking_animation_file}
+    replying: ${replying_animation_file}
+    loading: ${loading_animation_file}
+    error: ${error_animation_file}
+
+script:
+  - id: start_wake_word
+    then:
+      - if:
+          condition:
+            and:
+              - lambda: return !id(init_in_progress);
+              - switch.is_off: mute
+              - lambda: return !id(mww).is_running();
+          then:
+            - micro_wake_word.start
+
+  - id: pyramid_volume_up
+    then:
+      - media_player.volume_up:
+          id: external_media_player
+
+  - id: pyramid_volume_down
+    then:
+      - media_player.volume_down:
+          id: external_media_player
+
+  - id: pyramid_brightness_up
+    then:
+      - if:
+          condition:
+            light.is_on: pyramid_rgb1
+          then:
+            - light.dim_relative:
+                id: pyramid_rgb1
+                relative_brightness: 5%
+                transition_length: 0ms
+      - if:
+          condition:
+            light.is_on: pyramid_rgb2
+          then:
+            - light.dim_relative:
+                id: pyramid_rgb2
+                relative_brightness: 5%
+                transition_length: 0ms
+
+  - id: pyramid_brightness_down
+    then:
+      - if:
+          condition:
+            light.is_on: pyramid_rgb1
+          then:
+            - light.dim_relative:
+                id: pyramid_rgb1
+                relative_brightness: -5%
+                transition_length: 0ms
+      - if:
+          condition:
+            light.is_on: pyramid_rgb2
+          then:
+            - light.dim_relative:
+                id: pyramid_rgb2
+                relative_brightness: -5%
+                transition_length: 0ms
+
+  - id: control_pyramid_leds
+    then:
+      - lambda: |-
+          const int phase = id(voice_assistant_phase);
+          const auto media_state = id(external_media_player).state;
+
+          float red = 0.0f;
+          float green = 0.0f;
+          float blue = 0.0f;
+          bool on = false;
+
+          if (id(timer_ringing).state) {
+            red = 1.0f; green = 0.2f; blue = 0.0f; on = true;
+          } else if (phase == ${voice_assist_listening_phase_id}) {
+            red = 0.0f; green = 0.75f; blue = 1.0f; on = true;
+          } else if (phase == ${voice_assist_replying_phase_id}) {
+            red = 0.55f; green = 0.10f; blue = 1.0f; on = true;
+          } else if (phase == ${voice_assist_thinking_phase_id}) {
+            red = 0.0f; green = 0.65f; blue = 1.0f; on = true;
+          } else if (phase == ${voice_assist_error_phase_id}) {
+            red = 1.0f; green = 0.0f; blue = 0.0f; on = true;
+          } else if (media_state == media_player::MediaPlayerState::MEDIA_PLAYER_STATE_PLAYING ||
+                     media_state == media_player::MediaPlayerState::MEDIA_PLAYER_STATE_ANNOUNCING) {
+            red = 1.0f; green = 0.35f; blue = 0.0f; on = true;
+          } else if (id(mute).state || phase == ${voice_assist_muted_phase_id} ||
+                     phase == ${voice_assist_not_ready_phase_id}) {
+            red = 0.35f; green = 0.0f; blue = 0.0f; on = true;
+          }
+
+          auto apply = [&](auto *light) {
+            if (!on) {
+              auto call = light->turn_off();
+              call.set_transition_length(0);
+              call.perform();
+              return;
+            }
+            auto call = light->turn_on();
+            call.set_rgb(red, green, blue);
+            call.set_transition_length(0);
+            call.perform();
+          };
+          apply(id(pyramid_rgb1));
+          apply(id(pyramid_rgb2));
+
+  - id: ring_timer
+    then:
+      - script.execute: enable_repeat_one
+      - script.execute:
+          id: play_sound
+          priority: true
+          sound_file: "timer_finished_sound"
+
+  - id: enable_repeat_one
+    then:
+      - media_player.repeat_one:
+          id: external_media_player
+          announcement: true
+      - speaker_source.set_playlist_delay:
+          id: external_media_player
+          pipeline: announcement
+          delay: 500ms
+
+  - id: disable_repeat
+    then:
+      - media_player.repeat_off:
+          id: external_media_player
+          announcement: true
+      - speaker_source.set_playlist_delay:
+          id: external_media_player
+          pipeline: announcement
+          delay: 0ms
+
+  - id: set_idle_or_mute_phase
+    then:
+      - lambda: |-
+          if (id(timer_ringing).state) {
+            id(voice_assistant_phase) = ${voice_assist_timer_finished_phase_id};
+          } else if (id(va).get_api_connection() == nullptr) {
+            id(voice_assistant_phase) = ${voice_assist_not_ready_phase_id};
+          } else {
+            id(voice_assistant_phase) = id(mute).state
+              ? ${voice_assist_muted_phase_id} : ${voice_assist_idle_phase_id};
+          }
+
+  - id: play_sound
+    parameters:
+      priority: bool
+      sound_file: string
+    then:
+      - if:
+          condition:
+            lambda: return priority;
+          then:
+            - media_player.stop:
+                id: external_media_player
+                announcement: true
+      - lambda: |-
+          if ( (id(external_media_player).state != media_player::MediaPlayerState::MEDIA_PLAYER_STATE_ANNOUNCING ) || priority) {
+            id(external_media_player)
+              ->make_call()
+              .set_media_url("audio-file://" + sound_file)
+              .set_announcement(true)
+              .perform();
+          }

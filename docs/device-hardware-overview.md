@@ -13,11 +13,11 @@ flowchart TB
     AM_NOTE["Peripherals: 5x5 WS2812, IMU (MPU6886 v1 / BMI270 v1.1), button/IR"]
   end
 
-  subgraph A3["M5Stack AtomS3R (2 units)\n7CE8B1E47FC0, B43A45BCAEF8"]
-    A3_PWR["Power: 5V USB-C / Grove\n(sleep currents per datasheet)"]
+  subgraph A3["M5Stack AtomS3R + Voice Pyramid (2 units)\n7CE8B1E47FC0, B43A45BCAEF8"]
+    A3_PWR["Power: 5V USB-C / Grove / Pyramid base"]
     A3_CPU["Compute: ESP32-S3-PICO-1-N8R8\nXtensa LX7 dual-core 240MHz, Wi-Fi/BLE 5"]
     A3_MEM["Memory: 8MB Flash + 8MB Octal PSRAM"]
-    A3_NOTE["Peripherals: 128x128 IPS (ST7735), LP5562 backlight, BMI270, button/IR"]
+    A3_NOTE["Peripherals: 128x128 IPS (ST7735), LP5562, BMI270, button\nVoice Pyramid: ES7210+ES8311+SI5351+AW87559, STM32 touch/RGB, speaker/mic"]
   end
 
   subgraph GM["GeekMagic SmallTV (2 units)\n244CAB6CB028, 5002917A3014"]

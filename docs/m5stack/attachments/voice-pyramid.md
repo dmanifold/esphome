@@ -1,6 +1,9 @@
 # Voice Pyramid (M5Stack, A167) — attachment/base (not the host device)
 
-This is an M5Stack **attachment/base** for the Atom series (used here with Atom Matrix devices). It is **not** the host device and is not part of the basic Atom Matrix config. The reusable ESPHome feature package is kept at `esphome/common/features/atom-matrix/voice-pyramid.yaml` (not deleted) but is not included by the device configs.
+This is an M5Stack **attachment/base** for the Atom series.
+
+- **Atom Matrix (installed):** reusable ESPHome feature package exists at `esphome/common/features/atom-matrix/voice-pyramid.yaml` (not included by default Atom Matrix configs).
+- **AtomS3R (installed, 2 units):** configured via `esphome/common/features/atoms3r/voice-pyramid.yaml` (tailored from M5Stack `atoms3r-voice-pyramid-satellite` reference) and included by `atoms3r-7ce8b1e47fc0.yaml` / `atoms3r-b43a45bcaef8.yaml`.
 
 ## Sources (M5Stack official)
 - Product page: https://docs.m5stack.com/en/atom/Voice_Pyramid
