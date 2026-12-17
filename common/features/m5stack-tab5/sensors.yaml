@@ -1,0 +1,142 @@
+# Feature — Home Assistant fed sensors and the build-target diagnostic.
+
+time:
+  - platform: homeassistant
+    id: ha_time
+    timezone: Europe/London
+    on_time_sync:
+      - script.execute: update_datetime_display
+    on_time:
+      - seconds: 0
+        then:
+          - script.execute: update_datetime_display
+
+
+binary_sensor:
+  - platform: homeassistant
+    id: alert_washing_ended
+    entity_id: input_boolean.task_empty_washer
+    internal: true
+    trigger_on_initial_state: true
+    on_state:
+      - script.execute: update_alert_icon
+
+  - platform: homeassistant
+    id: alert_collect_mail
+    entity_id: input_boolean.task_collect_mail
+    internal: true
+    trigger_on_initial_state: true
+    on_state:
+      - script.execute: update_alert_icon
+
+  - platform: homeassistant
+    id: alert_take_medication
+    entity_id: input_boolean.task_take_medication
+    internal: true
+    trigger_on_initial_state: true
+    on_state:
+      - script.execute: update_alert_icon
+
+
+
+sensor:
+
+  - platform: homeassistant
+    id: weather_temperature
+    entity_id: weather.met_office_normanton_spring
+    attribute: temperature
+    internal: true
+    on_value:
+      - script.execute: update_weather_display
+
+  - platform: homeassistant
+    id: weather_apparent_temperature
+    entity_id: weather.met_office_normanton_spring
+    attribute: apparent_temperature
+    internal: true
+    on_value:
+      - script.execute: update_weather_display
+
+  - platform: homeassistant
+    id: important_mail_count
+    entity_id: number.important_mail
+    internal: true
+    on_value:
+      - script.execute: update_alert_icon
+
+
+text_sensor:
+  - platform: template
+    name: "Firmware Build Target"
+    id: firmware_build_target
+    icon: mdi:chip
+    entity_category: diagnostic
+    update_interval: never
+    lambda: |-
+      #ifdef CONFIG_ESP32P4_SELECTS_REV_LESS_V3
+      return std::string("engineering_sample (rev < v3)");
+      #else
+      return std::string("production rev3");
+      #endif
+
+
+  - platform: homeassistant
+    id: weather_condition
+    entity_id: weather.met_office_normanton_spring
+    internal: true
+    on_value:
+      - script.execute: update_weather_display
+
+  - platform: homeassistant
+    id: tab5_calendar_list
+    entity_id: sensor.tab5_work_calendar
+    attribute: lines
+    internal: true
+    on_value:
+      - script.execute: update_calendar_display
+
+  - platform: homeassistant
+    id: home_mode_ha
+    entity_id: input_select.home_mode
+    internal: true
+    on_value:
+      - script.execute: sync_home_mode_dropdown
+
+  - platform: homeassistant
+    id: home_alarm_state
+    entity_id: alarm_control_panel.home
+    internal: true
+    on_value:
+      - script.execute: sync_home_alarm_icon
+
+  - platform: homeassistant
+    id: living_room_light_mode_ha
+    entity_id: input_select.living_room_light_mode
+    internal: true
+    on_value:
+      - script.execute: sync_living_room_light_mode_dropdown
+
+  - platform: homeassistant
+    id: living_room_light_state
+    entity_id: input_boolean.living_room_light
+    internal: true
+    on_value:
+      - if:
+          condition:
+            lambda: |-
+              return x == "on";
+          then:
+            - lvgl.label.update:
+                id: living_room_light_bulb
+                text: "\U000F0335"
+                text_color: 0xFFD54F
+          else:
+            - if:
+                condition:
+                  lambda: |-
+                    return x == "off";
+                then:
+                  - lvgl.label.update:
+                      id: living_room_light_bulb
+                      text: "\U000F0336"
+                      text_color: 0x9E9E9E

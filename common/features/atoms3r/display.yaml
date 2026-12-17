@@ -1,0 +1,127 @@
+# Feature — M5Stack AtomS3R 0.85" display and backlight.
+# Display: ST7735 128x128 over SPI (mipi_spi, CUSTOM init per M5Stack reference).
+# Backlight: LP5562 white channel on internal I2C (bsp_bus). Shows device/status details.
+# "Display Color" (HA RGB light): when ON, fills the screen with the chosen color;
+# when OFF, the status screen is shown.
+
+lp5562:
+  id: lp5562_led
+  i2c_id: bsp_bus
+
+output:
+  - platform: lp5562
+    id: lp5562_white_channel
+    lp5562_id: lp5562_led
+    channel: white
+  - platform: template
+    id: display_r_out
+    type: float
+    write_action:
+      - lambda: |-
+          (void)state;
+  - platform: template
+    id: display_g_out
+    type: float
+    write_action:
+      - lambda: |-
+          (void)state;
+  - platform: template
+    id: display_b_out
+    type: float
+    write_action:
+      - lambda: |-
+          (void)state;
+
+light:
+  - platform: monochromatic
+    name: "LCD Backlight"
+    id: lcd_backlight
+    output: lp5562_white_channel
+    restore_mode: RESTORE_DEFAULT_ON
+  - platform: rgb
+    name: "Display Color"
+    id: display_solid
+    red: display_r_out
+    green: display_g_out
+    blue: display_b_out
+    restore_mode: RESTORE_DEFAULT_OFF
+
+font:
+  - file: "gfonts://Roboto"
+    id: font_md
+    size: 14
+  - file: "gfonts://Roboto"
+    id: font_sm
+    size: 11
+
+display:
+  - platform: mipi_spi
+    id: atoms3r_lcd
+    model: CUSTOM
+    spi_id: spihw
+    dc_pin: GPIO42
+    reset_pin: GPIO48
+    cs_pin: GPIO14
+    data_rate: 40MHz
+    dimensions:
+      width: 128
+      height: 128
+      offset_width: 2
+      offset_height: 1
+      pad_width: 2
+      pad_height: 3
+    invert_colors: true
+    rotation: 180
+    update_interval: 5s
+    init_sequence:
+      - [0x01]
+      - delay 150ms
+      - [0x11]
+      - delay 120ms
+      - [0xB1, 0x01, 0x2C, 0x2D]
+      - [0xB2, 0x01, 0x2C, 0x2D]
+      - [0xB3, 0x01, 0x2C, 0x2D, 0x01, 0x2C, 0x2D]
+      - [0xB4, 0x07]
+      - [0xC0, 0xA2, 0x02, 0x84]
+      - [0xC1, 0xC5]
+      - [0xC2, 0x0A, 0x00]
+      - [0xC3, 0x8A, 0x2A]
+      - [0xC4, 0x8A, 0xEE]
+      - [0xC5, 0x0E]
+      - [0x20]
+      - [0x36, 0xC8]
+      - [0xE0, 0x02, 0x1C, 0x07, 0x12, 0x37, 0x32, 0x29, 0x2D, 0x29, 0x25, 0x2B, 0x39, 0x00, 0x01, 0x03, 0x10]
+      - [0xE1, 0x03, 0x1D, 0x07, 0x06, 0x2E, 0x2C, 0x29, 0x2D, 0x2E, 0x2E, 0x37, 0x3F, 0x00, 0x00, 0x02, 0x10]
+      - [0x13]
+      - delay 10ms
+      - [0x29]
+      - delay 100ms
+    lambda: |-
+      if (id(display_solid).current_values.is_on()) {
+        auto c = id(display_solid).current_values;
+        int r = (int)(c.get_red() * 255.0f);
+        int g = (int)(c.get_green() * 255.0f);
+        int b = (int)(c.get_blue() * 255.0f);
+        it.fill(Color(r, g, b));
+        return;
+      }
+      it.fill(Color::BLACK);
+      it.print(64, 2, id(font_md), Color(0x00C8FF), TextAlign::TOP_CENTER, "AtomS3R");
+      if (id(wifi_ssid_name).has_state()) {
+        it.printf(2, 24, id(font_sm), Color(0x78FFBE), TextAlign::TOP_LEFT, "WiFi: %s", id(wifi_ssid_name).state.c_str());
+      } else {
+        it.print(2, 24, id(font_sm), Color(0xFF6E5A), TextAlign::TOP_LEFT, "WiFi: connecting...");
+      }
+      if (id(ip_address).has_state()) {
+        it.printf(2, 40, id(font_sm), Color::WHITE, TextAlign::TOP_LEFT, "IP: %s", id(ip_address).state.c_str());
+      }
+      if (id(wifi_mac).has_state()) {
+        it.printf(2, 56, id(font_sm), Color(0xDDDDDD), TextAlign::TOP_LEFT, "MAC: %s", id(wifi_mac).state.c_str());
+      }
+      if (id(homeassistant_time).now().is_valid()) {
+        it.strftime(64, 110, id(font_md), Color::WHITE, TextAlign::BOTTOM_CENTER, "%H:%M:%S", id(homeassistant_time).now());
+      }
+
+time:
+  - platform: homeassistant
+    id: homeassistant_time

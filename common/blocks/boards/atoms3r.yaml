@@ -1,0 +1,39 @@
+# Building block — M5Stack AtomS3R board definition.
+# Hardware: ESP32-S3-PICO-1-N8R8 (8MB flash, 8MB octal PSRAM), 0.85" 128x128 IPS
+# (ST7735) over SPI, LP5562 backlight on internal I2C, BMI270 IMU, button GPIO41.
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+# Internal bus: LP5562 backlight (0x30) and BMI270 IMU (0x68).
+i2c:
+  id: bsp_bus
+  sda:
+    number: GPIO45
+    ignore_strapping_warning: true
+  scl:
+    number: GPIO0
+    ignore_strapping_warning: true
+  scan: true
+
+spi:
+  clk_pin: GPIO15
+  mosi_pin: GPIO21
+  interface: hardware
+  id: spihw
+
+text_sensor:
+  - platform: template
+    name: Board
+    entity_category: diagnostic
+    update_interval: never
+    lambda: |-
+      return {"M5Stack AtomS3R (ESP32-S3-PICO-1-N8R8, ST7735 128x128)"};

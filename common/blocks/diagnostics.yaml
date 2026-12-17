@@ -1,0 +1,45 @@
+# Building block — health and lifecycle entities every device should expose.
+#
+# "Status" shows online/offline in Home Assistant. Restart and Safe Mode give
+# a way back from a locked-up or boot-looping device (Safe Mode boots with the
+# essentials only). No read-only version/info blob — the build hash is visible
+# in Device Builder and says nothing you can act on.
+
+binary_sensor:
+  - platform: status
+    name: Status
+    entity_category: diagnostic
+
+debug:
+  update_interval: 30s
+
+safe_mode:
+
+button:
+  - platform: restart
+    name: Restart
+  - platform: safe_mode
+    name: Safe Mode
+
+sensor:
+  - platform: uptime
+    name: Uptime
+    update_interval: 60s
+  - platform: wifi_signal
+    name: WiFi Signal
+    update_interval: 60s
+  - platform: debug
+    free:
+      name: Heap Free
+
+text_sensor:
+  - platform: wifi_info
+    mac_address:
+      name: MAC Address
+      id: wifi_mac
+    ip_address:
+      name: IP Address
+      id: ip_address
+    ssid:
+      name: WiFi SSID
+      id: wifi_ssid_name

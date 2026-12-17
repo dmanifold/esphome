@@ -1,0 +1,13 @@
+# Feature — M5Stack AtomS3R user button (beneath the display).
+# GPIO41, active low. Exposed to Home Assistant; no on-device behaviour.
+
+binary_sensor:
+  - platform: gpio
+    id: atoms3r_button
+    name: Button
+    pin:
+      number: GPIO41
+      inverted: true
+      mode:
+        input: true
+        pullup: true

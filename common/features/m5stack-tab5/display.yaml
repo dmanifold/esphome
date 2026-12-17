@@ -1,0 +1,130 @@
+# Feature — ST7123 MIPI-DSI display, touchscreen, backlight and fonts.
+
+display:
+  - platform: mipi_dsi
+    id: tab5_display
+    model: M5STACK-TAB5-ST7123
+    dimensions:
+      height: 1280
+      width: 720
+    reset_pin:
+      pi4ioe5v6408: pi4ioe1
+      number: 4
+    show_test_card: false
+
+touchscreen:
+  - platform: st7123
+    id: tab5_touch
+    i2c_id: bsp_bus
+    display: tab5_display
+    interrupt_pin: GPIO23
+    reset_pin:
+      pi4ioe5v6408: pi4ioe1
+      number: 5
+
+output:
+  - platform: ledc
+    pin: GPIO22
+    id: backlight_pwm
+    frequency: 1000Hz
+
+light:
+  - platform: monochromatic
+    output: backlight_pwm
+    name: "Display Backlight"
+    id: backlight
+    restore_mode: ALWAYS_ON
+
+
+font:
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_status_48
+    size: 48
+    glyphs:
+      - "\U000F05A9"  # mdi:wifi
+      - "\U000F07D0"  # mdi:home-assistant
+      - "\U000F00AF"  # mdi:bluetooth
+      - "\U000F0599"  # mdi:weather-sunny
+      - "\U000F0594"  # mdi:weather-night
+      - "\U000F0595"  # mdi:weather-partly-cloudy
+      - "\U000F0590"  # mdi:weather-cloudy
+      - "\U000F0597"  # mdi:weather-rainy
+      - "\U000F0596"  # mdi:weather-pouring
+      - "\U000F0598"  # mdi:weather-snowy
+      - "\U000F067F"  # mdi:weather-snowy-rainy
+      - "\U000F0591"  # mdi:weather-fog
+      - "\U000F0592"  # mdi:weather-hail
+      - "\U000F0593"  # mdi:weather-lightning
+      - "\U000F067E"  # mdi:weather-lightning-rainy
+      - "\U000F059D"  # mdi:weather-windy
+      - "\U000F059E"  # mdi:weather-windy-variant
+      - "\U000F0026"  # mdi:alert-circle-outline (fallback)
+      - "\U000F0D42"  # mdi:email-alert-outline
+      - "\U000F072A"  # mdi:washing-machine
+      - "\U000F06EE"  # mdi:mailbox
+      - "\U000F0402"  # mdi:pill
+
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_bulb_64
+    size: 64
+    glyphs:
+      - "\U000F0335"  # mdi:lightbulb (on)
+      - "\U000F0336"  # mdi:lightbulb-outline (off)
+
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_alarm_64
+    size: 64
+    glyphs:
+      - "\U000F099E"  # mdi:shield-off (disarmed)
+      - "\U000F0ECC"  # mdi:shield-alert (arming/pending/triggered)
+      - "\U000F0565"  # mdi:shield-check (armed)
+
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_dropdown_64
+    size: 64
+    glyphs:
+      - "\U000F02DC"  # mdi:home
+      - "\U000F04B9"  # mdi:sofa
+
+  - file: "gfonts://Roboto"
+    id: roboto_time_96
+    size: 96
+
+  - file: "gfonts://Roboto"
+    id: roboto_date_32
+    size: 32
+
+  - file: "gfonts://Roboto"
+    id: roboto_dropdown_64
+    size: 64
+
+  - file: "gfonts://Roboto"
+    id: roboto_weather_28
+    size: 28
+
+  - file: "gfonts://Roboto"
+    id: roboto_mail_24
+    size: 24
+
+  - file: "gfonts://Roboto"
+    id: roboto_calendar_36
+    size: 36
+
+  - file: "gfonts://Roboto"
+    id: roboto_time_22
+    size: 22
+
+  - file: "gfonts://Roboto"
+    id: roboto_time_30
+    size: 30
+
+  - file:
+      type: gfonts
+      family: Roboto
+      weight: 700
+    id: roboto_date_bold_48
+    size: 48
+
+  - file: "gfonts://Roboto"
+    id: roboto_status_16
+    size: 16

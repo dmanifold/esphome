@@ -1,0 +1,29 @@
+# Building block — connectivity for any ESPHome device.
+#
+# Requires these keys in secrets.yaml:
+#   wifi_ssid, wifi_password, esphome_api_encryption_key,
+#   esphome_ota_password, fallback_ap_password
+#
+# Each device supplies ${fallback_ap_ssid} so a device that falls back to its
+# own access point is identifiable by name.
+
+logger:
+  level: DEBUG
+  baud_rate: 115200
+
+api:
+  encryption:
+    key: !secret esphome_api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret esphome_ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: ${fallback_ap_ssid}
+    password: !secret fallback_ap_password
+
+captive_portal:

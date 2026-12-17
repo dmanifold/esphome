@@ -1,0 +1,5 @@
+# Building block — local web UI for status, logs and browser OTA.
+# Optional: include only on devices that should expose a web interface.
+
+web_server:
+  port: 80

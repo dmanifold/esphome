@@ -1,0 +1,386 @@
+# Feature — GeekMagic SmallTV display and pages.
+# Hardware: ST7789V 240x240 over SPI, PWM backlight on GPIO5.
+#
+# Reusable across SmallTV units. Per-device values are substitutions:
+#   site_name               label shown on the Solar page
+#   met_weather_entity      weather text sensor
+#   met_temperature_entity  temperature sensor
+#   met_precip_entity       precipitation probability sensor
+#
+# Pages: Diagnostics, Clock Only, Weather and Time, Solar Power.
+# The on-screen Diagnostics page reuses the wifi_info entity IDs defined in the
+# diagnostics building block (wifi_ssid_name, ip_address).
+
+# Display-specific hooks that merge into the connectivity block's api/wifi/esphome.
+# Boot draws the page restored from flash (no page override, so the last page
+# chosen in Home Assistant survives a restart). WiFi connecting shows the
+# Diagnostics page so the IP is readable on the screen; Home Assistant then
+# connecting switches to Clock Only, which is what you want on a wall clock.
+esphome:
+  on_boot:
+    priority: -100
+    then:
+      - script.execute: render_display
+
+api:
+  on_client_connected:
+    - lambda: id(api_client_connected) = true;
+    - logger.log: "Home Assistant has connected to the API!"
+    - lambda: id(display_page) = id(page_clock_only);
+    - script.execute: render_display
+
+wifi:
+  on_connect:
+    then:
+      - lambda: id(display_page) = id(page_diagnostics);
+      - script.execute: render_display
+
+time:
+  - platform: homeassistant
+    id: homeassistant_time
+
+output:
+  - platform: esp8266_pwm
+    pin: GPIO05
+    frequency: 1000 Hz
+    id: pwm_output
+    inverted: true
+
+light:
+  - platform: monochromatic
+    output: pwm_output
+    id: backlight
+    name: "Backlight"
+    default_transition_length: 1s
+    # On at boot, never saved to flash — the modern spelling of the legacy
+    # restore_mode: ALWAYS_ON it replaces (identical behaviour).
+    initial_state:
+      state: ON
+    effects:
+      - pulse:
+      - strobe:
+
+font:
+  - file: "gfonts://Roboto"
+    id: roboto_time
+    size: 64
+  - file: "gfonts://Roboto"
+    id: roboto_weather
+    size: 28
+  - file: "gfonts://Roboto"
+    id: roboto_meta
+    size: 20
+  - file: "gfonts://Roboto"
+    id: font_sm
+    size: 18
+  - file: "gfonts://Roboto"
+    id: font_lg
+    size: 52
+    glyphs: "0123456789-, W"
+
+text_sensor:
+  - platform: homeassistant
+    id: met_weather
+    entity_id: ${met_weather_entity}
+
+sensor:
+  - platform: homeassistant
+    id: met_pop
+    entity_id: ${met_precip_entity}
+  - platform: homeassistant
+    id: met_temp
+    entity_id: ${met_temperature_entity}
+
+globals:
+  - id: display_page
+    type: int
+    restore_value: yes
+    initial_value: "0"
+  - id: page_diagnostics
+    type: int
+    initial_value: "0"
+  - id: page_clock_only
+    type: int
+    initial_value: "1"
+  - id: page_weather_time
+    type: int
+    initial_value: "2"
+  - id: page_solar_power
+    type: int
+    initial_value: "3"
+  - id: api_client_connected
+    type: bool
+    restore_value: no
+    initial_value: "false"
+  - id: boot_prev_display_page
+    type: int
+    restore_value: no
+    initial_value: "0"
+  - id: boot_prev_backlight_on
+    type: bool
+    restore_value: no
+    initial_value: "false"
+  - id: boot_prev_backlight_brightness
+    type: float
+    restore_value: no
+    initial_value: "1.0"
+
+select:
+  - platform: template
+    name: "Display Page"
+    id: display_page_select
+    options:
+      - "Weather and Time"
+      - "Solar Power"
+      - "Clock Only"
+      - "Diagnostics"
+    lambda: |-
+      switch (id(display_page)) {
+        case 0:  // Diagnostics
+          return std::string("Diagnostics");
+        case 3:  // Solar Power
+          return std::string("Solar Power");
+        case 2:  // Weather and Time
+          return std::string("Weather and Time");
+        case 1:  // Clock Only
+        default:
+          return std::string("Clock Only");
+      }
+    set_action:
+      - lambda: |-
+          switch (x.empty() ? '\0' : x[0]) {
+            case 'D':
+              id(display_page) = id(page_diagnostics);
+              break;
+            case 'W':
+              id(display_page) = id(page_weather_time);
+              break;
+            case 'S':
+              id(display_page) = id(page_solar_power);
+              break;
+            case 'C':
+            default:
+              id(display_page) = id(page_clock_only);
+              break;
+          }
+      - script.execute: render_display
+
+script:
+  - id: render_display
+    then:
+      - component.update: display_page_select
+      - component.update: disp
+
+interval:
+  - interval: 1s
+    then:
+      - script.execute: render_display
+
+display:
+  - id: disp
+    platform: mipi_spi
+    model: ST7789V
+    spi_id: spihwd
+    dimensions:
+      height: 240
+      width: 240
+      offset_height: 0
+      offset_width: 0
+    dc_pin: GPIO00
+    reset_pin: GPIO02
+    buffer_size: 12.5%
+    invert_colors: true
+    color_depth: 16
+    color_order: BGR
+    spi_mode: mode3
+    data_rate: 10000000
+    rotation: 0°
+    auto_clear_enabled: false
+    update_interval: never
+    lambda: |-
+      const Color color_black = Color(0, 0, 0);
+      const Color color_white = Color(255, 255, 255);
+      const Color color_orange = Color(255, 165, 0);
+      const Color color_cyan = Color(0, 200, 255);
+      const Color color_bg_top = Color(10, 20, 45);
+      const Color color_bg_bottom = Color(18, 40, 62);
+      const Color color_card_bg = Color(36, 72, 92);
+      const Color color_sun = Color(255, 205, 80);
+      const Color color_mint = Color(120, 255, 190);
+      const Color color_rain = Color(90, 170, 255);
+      const Color color_cloud = Color(210, 224, 235);
+      const Color color_storm = Color(255, 110, 90);
+      const Color color_gray = Color(221,221,221);
+      const Color color_yellow = Color(0, 51, 255);
+      const Color color_green = Color(255, 51, 187);
+      const Color color_harmony = Color(43, 241, 115);
+      const Color color_zeal = Color(77, 56, 21);
+
+
+      auto now = id(homeassistant_time).now();
+      switch (id(display_page)) {
+        case 0: {  // Diagnostics
+          it.fill(color_black);
+          it.printf(120, 14, id(roboto_meta), color_cyan, TextAlign::TOP_CENTER, "Diagnostics");
+          it.printf(10, 48, id(roboto_meta), color_white, TextAlign::TOP_LEFT, "Device: ${friendly_name}");
+
+          if (id(api_client_connected)) {
+            it.printf(10, 76, id(roboto_meta), color_mint, TextAlign::TOP_LEFT, "API Client: Connected");
+          } else {
+            it.printf(10, 76, id(roboto_meta), color_storm, TextAlign::TOP_LEFT, "API Client: Waiting");
+          }
+
+          if (id(wifi_ssid_name).has_state() && id(wifi_ssid_name).state.length() > 0) {
+            it.printf(10, 108, id(roboto_meta), color_mint, TextAlign::TOP_LEFT, "WiFi: %s", id(wifi_ssid_name).state.c_str());
+            it.printf(10, 136, id(roboto_meta), color_orange, TextAlign::TOP_LEFT, "AP Fallback: Standby");
+          } else {
+            it.printf(10, 108, id(roboto_meta), color_storm, TextAlign::TOP_LEFT, "WiFi: Not connected");
+            it.printf(10, 136, id(roboto_meta), color_orange, TextAlign::TOP_LEFT, "AP Fallback: Active");
+          }
+
+          if (id(ip_address).has_state() && id(ip_address).state.length() > 0) {
+            it.printf(10, 168, id(roboto_meta), color_white, TextAlign::TOP_LEFT, "IP: %s", id(ip_address).state.c_str());
+          } else {
+            it.printf(10, 168, id(roboto_meta), color_white, TextAlign::TOP_LEFT, "IP: Waiting...");
+          }
+          return;
+        }
+
+        case 1: {  // Clock Only
+          it.fill(color_black);
+          if (now.is_valid()) {
+            char hours[3];
+            char minutes[3];
+            snprintf(hours, sizeof(hours), "%02d", now.hour);
+            snprintf(minutes, sizeof(minutes), "%02d", now.minute);
+
+            int x1 = 0;
+            int y1 = 0;
+            int w_h = 0;
+            int h_h = 0;
+            int w_c = 0;
+            int h_c = 0;
+            int w_m = 0;
+            int h_m = 0;
+            it.get_text_bounds(0, 0, hours, id(roboto_time), TextAlign::TOP_LEFT, &x1, &y1, &w_h, &h_h);
+            it.get_text_bounds(0, 0, ":", id(roboto_time), TextAlign::TOP_LEFT, &x1, &y1, &w_c, &h_c);
+            it.get_text_bounds(0, 0, minutes, id(roboto_time), TextAlign::TOP_LEFT, &x1, &y1, &w_m, &h_m);
+
+            int total_w = w_h + w_c + w_m;
+            int max_h = h_h;
+            if (h_c > max_h)
+              max_h = h_c;
+            if (h_m > max_h)
+              max_h = h_m;
+
+            int start_x = (240 - total_w) / 2;
+            int start_y = (240 - max_h) / 2;
+
+            it.printf(start_x, start_y, id(roboto_time), color_cyan, TextAlign::TOP_LEFT, "%s", hours);
+            it.printf(start_x + w_h, start_y, id(roboto_time), color_orange, TextAlign::TOP_LEFT, ":");
+            it.printf(start_x + w_h + w_c, start_y, id(roboto_time), color_white, TextAlign::TOP_LEFT, "%s", minutes);
+          } else {
+            it.printf(120, 120, id(roboto_time), color_white, TextAlign::CENTER, "--:--");
+          }
+          return;
+        }
+
+        case 3: {  // Solar Power
+          // Clear the screen buffer
+          it.fill(color_black);
+          it.print(0, 0, id(font_sm), color_harmony, "${site_name}");
+          if (id(homeassistant_time).now().is_valid()) {
+            it.strftime(240, 0, id(font_sm), color_white, TextAlign::TOP_RIGHT, "%e %b %H:%M", id(homeassistant_time).now());
+          }
+          it.line(0, 22, 240, 22, color_gray);
+          it.print(0, 23, id(font_sm), color_zeal, "Solar");
+          it.print(0, 35, id(font_lg), color_white, "--- W");
+          it.line(0, 115, 230, 115, color_gray);
+          it.print(0, 125, id(font_sm), color_zeal, "Daily Solar:");
+          it.print(0, 175, id(font_sm), color_zeal, "Export:");
+          it.line(120, 125, 120, 225, color_gray);
+          it.print(130, 125, id(font_sm), color_zeal, "Daily Cost:");
+          return;
+        }
+
+        case 2:  // Weather and Time
+        default: {
+          auto weather_raw = id(met_weather).state;
+          auto weather_lower = weather_raw;
+          for (auto &ch : weather_lower) {
+            ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
+          }
+
+          const auto *weather_color = &color_sun;
+          const auto *accent_color = &color_card_bg;
+          if (weather_lower.find("storm") != std::string::npos || weather_lower.find("thunder") != std::string::npos) {
+            weather_color = &color_storm;
+            accent_color = &color_storm;
+          } else if (weather_lower.find("rain") != std::string::npos || weather_lower.find("shower") != std::string::npos || weather_lower.find("drizzle") != std::string::npos) {
+            weather_color = &color_rain;
+            accent_color = &color_rain;
+          } else if (weather_lower.find("cloud") != std::string::npos || weather_lower.find("overcast") != std::string::npos || weather_lower.find("fog") != std::string::npos || weather_lower.find("mist") != std::string::npos) {
+            weather_color = &color_cloud;
+            accent_color = &color_cloud;
+          }
+
+          it.fill(color_bg_top);
+          it.filled_rectangle(0, 120, 240, 120, color_bg_bottom);
+          it.filled_rectangle(8, 126, 224, 106, color_card_bg);
+          it.filled_rectangle(8, 126, 224, 6, *accent_color);
+
+          if (now.is_valid()) {
+            char hours[3];
+            char minutes[3];
+            snprintf(hours, sizeof(hours), "%02d", now.hour);
+            snprintf(minutes, sizeof(minutes), "%02d", now.minute);
+
+            int x1 = 0;
+            int y1 = 0;
+            int w_h = 0;
+            int h_h = 0;
+            int w_c = 0;
+            int h_c = 0;
+            int w_m = 0;
+            int h_m = 0;
+            it.get_text_bounds(0, 0, hours, id(roboto_time), TextAlign::TOP_LEFT, &x1, &y1, &w_h, &h_h);
+            it.get_text_bounds(0, 0, ":", id(roboto_time), TextAlign::TOP_LEFT, &x1, &y1, &w_c, &h_c);
+            it.get_text_bounds(0, 0, minutes, id(roboto_time), TextAlign::TOP_LEFT, &x1, &y1, &w_m, &h_m);
+
+            int total_w = w_h + w_c + w_m;
+            int max_h = h_h;
+            if (h_c > max_h)
+              max_h = h_c;
+            if (h_m > max_h)
+              max_h = h_m;
+
+            int start_x = (240 - total_w) / 2;
+            int start_y = 20;
+
+            it.printf(start_x, start_y, id(roboto_time), color_cyan, TextAlign::TOP_LEFT, "%s", hours);
+            it.printf(start_x + w_h, start_y, id(roboto_time), color_orange, TextAlign::TOP_LEFT, ":");
+            it.printf(start_x + w_h + w_c, start_y, id(roboto_time), color_white, TextAlign::TOP_LEFT, "%s", minutes);
+          } else {
+            it.printf(120, 52, id(roboto_time), color_white, TextAlign::CENTER, "--:--");
+          }
+
+          if (weather_raw.length() > 0) {
+            it.printf(120, 146, id(roboto_weather), *weather_color, TextAlign::CENTER, "%s", weather_raw.c_str());
+          } else {
+            it.printf(120, 146, id(roboto_weather), color_sun, TextAlign::CENTER, "Weather unavailable");
+          }
+
+          if (id(met_temp).has_state()) {
+            it.printf(18, 198, id(roboto_meta), color_mint, TextAlign::TOP_LEFT, "Temp %.1fC", id(met_temp).state);
+          } else {
+            it.printf(18, 198, id(roboto_meta), color_mint, TextAlign::TOP_LEFT, "Temp --.-C");
+          }
+
+          if (id(met_pop).has_state()) {
+            it.printf(222, 198, id(roboto_meta), color_white, TextAlign::TOP_RIGHT, "Rain %.0f%%", id(met_pop).state);
+          } else {
+            it.printf(222, 198, id(roboto_meta), color_white, TextAlign::TOP_RIGHT, "Rain --%%");
+          }
+          return;
+        }
+      }

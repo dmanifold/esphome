@@ -1,0 +1,86 @@
+# Building block — M5Stack Tab5 board definition and hardware wiring.
+# ESP32-P4 + ESP32-C6 co-processor (Wi-Fi over SDIO), two PI4IOE5V6408
+# expanders, ST7123 display/touch, and the NFC bus on Grove PORT.A.
+# engineering_sample is required for this unit's rev v1.3 silicon.
+
+external_components:
+  - source: github://JohnMcLear/esphome_st25r@1bebfd9fc16f5b2974dc0b0b4ba14edf1f3051a9
+    components: [st25r, st25r_i2c]
+
+esp32:
+  variant: esp32p4
+  flash_size: 16MB
+  cpu_frequency: 360MHz
+  # Required for this unit's ESP32-P4 rev v1.3 engineering-sample silicon.
+  engineering_sample: true
+  framework:
+    type: esp-idf
+    advanced:
+      enable_idf_experimental_features: true
+
+
+# The ESP32-C6 supplies Wi-Fi over SDIO; the P4 has no wireless radio.
+esp32_hosted:
+  variant: esp32c6
+  active_high: true
+  clk_pin: GPIO12
+  cmd_pin: GPIO13
+  d0_pin: GPIO11
+  d1_pin: GPIO10
+  d2_pin: GPIO9
+  d3_pin: GPIO8
+  reset_pin: GPIO15
+  slot: 1
+  use_psram: true
+
+# BLE beacon lets HA/Bermuda detect and locate the Tab5 itself.
+# BLE tracker + proxy let HA use the Tab5 to reach other BLE devices.
+esp32_ble_beacon:
+  type: iBeacon
+  uuid: "7bd7ea57-af85-4966-84ed-c1bde000f966"
+
+esp32_ble_tracker:
+
+bluetooth_proxy:
+  active: true
+
+
+# Temporary: bring the ESP32-C6 co-processor firmware in line with the host's
+# esp_hosted 3.1.0 (ESPHome 2026.11). Remove after the update succeeds.
+update:
+  - platform: esp32_hosted
+    id: coprocessor_update
+    type: embedded
+    url: "https://esphome.github.io/esp-hosted-firmware/v3.1.0/network_adapter_esp32c6.bin"
+    sha256: "4ac31b47eb3bf7e239e657173dcb317433a2cc7799a4ec518aeda9856d06d614"
+    on_update_available:
+      then:
+        - delay: 20s
+        - update.perform: coprocessor_update
+
+
+psram:
+  mode: hex
+  speed: 200MHz
+
+esp_ldo:
+  - voltage: 2.5V
+    channel: 3
+
+i2c:
+  - id: bsp_bus
+    sda: GPIO31
+    scl: GPIO32
+    frequency: 400kHz
+  - id: grove_bus
+    sda: GPIO53
+    scl: GPIO54
+    frequency: 400kHz
+
+pi4ioe5v6408:
+  - id: pi4ioe1
+    i2c_id: bsp_bus
+    address: 0x43
+  - id: pi4ioe2
+    i2c_id: bsp_bus
+    address: 0x44

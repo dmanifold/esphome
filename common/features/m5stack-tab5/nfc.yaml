@@ -1,0 +1,10 @@
+# M5Stack Unit NFC (U216): ST25R3916 on Grove PORT.A (GPIO53/54) at 0x50.
+# Defined after the power switch so the Grove 5V rail is up before setup runs.
+st25r_i2c:
+  id: tab5_nfc_reader
+  i2c_id: grove_bus
+  address: 0x50
+  update_interval: 500ms
+  on_tag:
+    then:
+      - homeassistant.tag_scanned: !lambda 'return x;'

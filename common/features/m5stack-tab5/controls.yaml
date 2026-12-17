@@ -1,0 +1,37 @@
+# WLAN_PWR_EN (PI4IOE5V6408-2 P0) must be on for the ESP32-C6 radio.
+switch:
+  - platform: gpio
+    id: wifi_power
+    internal: true
+    name: "WiFi Power"
+    pin:
+      pi4ioe5v6408: pi4ioe2
+      number: 0
+    restore_mode: ALWAYS_ON
+
+  # EXT5V_EN (PI4IOE5V6408-1 P2) powers Grove PORT.A for the NFC unit.
+  - platform: gpio
+    id: external_5v_power
+    internal: true
+    name: "External 5V Power"
+    pin:
+      pi4ioe5v6408: pi4ioe1
+      number: 2
+    restore_mode: ALWAYS_ON
+
+  - platform: template
+    id: tab5_sleep_mode
+    name: "Sleep"
+    icon: "mdi:sleep"
+    optimistic: true
+    turn_on_action:
+      - lvgl.pause:
+      - light.turn_off: backlight
+    turn_off_action:
+      - lvgl.resume:
+      - light.turn_on: backlight
+      - script.execute: update_status_icons
+      - script.execute: update_datetime_display
+      - script.execute: update_weather_display
+      - script.execute: update_alert_icon
+      - script.execute: update_calendar_display

@@ -1,0 +1,1904 @@
+# Feature — LVGL pages, status widgets and the scripts that update them.
+# Rotation 270 is deliberate: the camera mount is at the bottom of the unit.
+
+script:
+  - id: update_status_icons
+    then:
+      - lvgl.widget.update:
+          id: status_wifi
+          hidden: !lambda |-
+            return !id(tab5_wifi).is_connected();
+      - lvgl.widget.update:
+          id: status_wifi_off
+          hidden: !lambda |-
+            return id(tab5_wifi).is_connected();
+      - lvgl.widget.update:
+          id: status_ha
+          hidden: !lambda |-
+            return !id(tab5_api).is_connected_with_state_subscription();
+      - lvgl.widget.update:
+          id: status_ha_off
+          hidden: !lambda |-
+            return id(tab5_api).is_connected_with_state_subscription();
+  - id: update_datetime_display
+    then:
+      - lvgl.label.update:
+          id: time_label
+          text: !lambda |-
+            auto now = id(ha_time).now();
+            if (!now.is_valid())
+              return std::string("Waiting for time...");
+            return now.strftime("%a %d %b %H:%M");
+
+  - id: update_weather_display
+    then:
+      - lvgl.label.update:
+          id: weather_icon_label
+          text: !lambda |-
+            std::string c = id(weather_condition).state;
+            if (c == "sunny" || c == "clear-day")
+              return std::string("\U000F0599");
+            if (c == "clear-night")
+              return std::string("\U000F0594");
+            if (c == "partlycloudy")
+              return std::string("\U000F0595");
+            if (c == "cloudy")
+              return std::string("\U000F0590");
+            if (c == "rainy")
+              return std::string("\U000F0597");
+            if (c == "pouring")
+              return std::string("\U000F0596");
+            if (c == "snowy")
+              return std::string("\U000F0598");
+            if (c == "snowy-rainy")
+              return std::string("\U000F067F");
+            if (c == "fog")
+              return std::string("\U000F0591");
+            if (c == "hail")
+              return std::string("\U000F0592");
+            if (c == "lightning")
+              return std::string("\U000F0593");
+            if (c == "lightning-rainy")
+              return std::string("\U000F067E");
+            if (c == "windy")
+              return std::string("\U000F059D");
+            if (c == "windy-variant")
+              return std::string("\U000F059E");
+            return std::string("\U000F0026");
+      - lvgl.label.update:
+          id: weather_condition_label
+          text: !lambda |-
+            std::string c = id(weather_condition).state;
+            if (c.empty() || c == "unknown" || c == "unavailable")
+              return std::string("");
+            for (auto &ch : c) {
+              if (ch == '_' || ch == '-')
+                ch = ' ';
+            }
+            if (!c.empty())
+              c[0] = (char)toupper((unsigned char)c[0]);
+            return c;
+      - lvgl.label.update:
+          id: weather_temp_label
+          text: !lambda |-
+            float t = id(weather_temperature).state;
+            if (std::isnan(t))
+              return std::string("");
+            char buf[32];
+            snprintf(buf, sizeof(buf), "%.1f°C", t);
+            return std::string(buf);
+
+  - id: update_calendar_display
+    then:
+      - lambda: |-
+          std::vector<std::string> rows;
+          std::string data = id(tab5_calendar_list).state;
+          if (!data.empty() && data != "unknown" && data != "unavailable") {
+            size_t pos = 0;
+            while (pos < data.size()) {
+              size_t end = data.find('\n', pos);
+              std::string line = data.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
+              if (!line.empty())
+                rows.push_back(line);
+              if (end == std::string::npos)
+                break;
+              pos = end + 1;
+            }
+          }
+          auto field = [](const std::string &line, int index) -> std::string {
+            size_t start = 0;
+            for (int i = 0; i < index; i++) {
+              size_t sep = line.find('|', start);
+              if (sep == std::string::npos)
+                return "";
+              start = sep + 1;
+            }
+            size_t sep = line.find('|', start);
+            return sep == std::string::npos ? line.substr(start) : line.substr(start, sep - start);
+          };
+          lv_obj_t *day_labels[12] = {id(cal_day_0), id(cal_day_1), id(cal_day_2), id(cal_day_3), id(cal_day_4), id(cal_day_5), id(cal_day_6), id(cal_day_7), id(cal_day_8), id(cal_day_9), id(cal_day_10), id(cal_day_11)};
+          lv_obj_t *date_labels[12] = {id(cal_date_0), id(cal_date_1), id(cal_date_2), id(cal_date_3), id(cal_date_4), id(cal_date_5), id(cal_date_6), id(cal_date_7), id(cal_date_8), id(cal_date_9), id(cal_date_10), id(cal_date_11)};
+          lv_obj_t *title_labels[12] = {id(cal_title_0), id(cal_title_1), id(cal_title_2), id(cal_title_3), id(cal_title_4), id(cal_title_5), id(cal_title_6), id(cal_title_7), id(cal_title_8), id(cal_title_9), id(cal_title_10), id(cal_title_11)};
+          lv_obj_t *time_labels[12] = {id(cal_time_0), id(cal_time_1), id(cal_time_2), id(cal_time_3), id(cal_time_4), id(cal_time_5), id(cal_time_6), id(cal_time_7), id(cal_time_8), id(cal_time_9), id(cal_time_10), id(cal_time_11)};
+          lv_obj_t *today_dots[12] = {id(cal_today_dot_0), id(cal_today_dot_1), id(cal_today_dot_2), id(cal_today_dot_3), id(cal_today_dot_4), id(cal_today_dot_5), id(cal_today_dot_6), id(cal_today_dot_7), id(cal_today_dot_8), id(cal_today_dot_9), id(cal_today_dot_10), id(cal_today_dot_11)};
+          lv_obj_t *row_objs[12] = {id(cal_row_0), id(cal_row_1), id(cal_row_2), id(cal_row_3), id(cal_row_4), id(cal_row_5), id(cal_row_6), id(cal_row_7), id(cal_row_8), id(cal_row_9), id(cal_row_10), id(cal_row_11)};
+          lv_obj_t *color_bars[12] = {id(cal_color_bar_0), id(cal_color_bar_1), id(cal_color_bar_2), id(cal_color_bar_3), id(cal_color_bar_4), id(cal_color_bar_5), id(cal_color_bar_6), id(cal_color_bar_7), id(cal_color_bar_8), id(cal_color_bar_9), id(cal_color_bar_10), id(cal_color_bar_11)};
+          for (int i = 0; i < 12; i++) {
+            if (i >= static_cast<int>(rows.size())) {
+              lv_obj_add_flag(row_objs[i], LV_OBJ_FLAG_HIDDEN);
+              continue;
+            }
+            lv_obj_clear_flag(row_objs[i], LV_OBJ_FLAG_HIDDEN);
+            bool weekend = field(rows[i], 2) == "1";
+            bool today = field(rows[i], 3) == "1";
+            lv_color_t day_color = weekend ? lv_color_hex(0xEF5350) : lv_color_hex(0x8FA6BC);
+            lv_color_t date_color = weekend ? lv_color_hex(0xEF5350) : lv_color_hex(0xB8C7D9);
+            lv_obj_set_style_text_color(day_labels[i], day_color, 0);
+            lv_obj_set_style_text_color(date_labels[i], date_color, 0);
+            std::string bar_color = field(rows[i], 6);
+            lv_color_t separator_color = bar_color == "amber" ? lv_color_hex(0xFFD54F) : lv_color_hex(0x2196F3);
+            lv_obj_set_style_bg_color(color_bars[i], separator_color, 0);
+            lv_label_set_text(day_labels[i], field(rows[i], 0).c_str());
+            lv_label_set_text(date_labels[i], field(rows[i], 1).c_str());
+            lv_label_set_text(title_labels[i], field(rows[i], 4).c_str());
+            lv_label_set_text(time_labels[i], field(rows[i], 5).c_str());
+            if (today)
+              lv_obj_clear_flag(today_dots[i], LV_OBJ_FLAG_HIDDEN);
+            else
+              lv_obj_add_flag(today_dots[i], LV_OBJ_FLAG_HIDDEN);
+          }
+
+  - id: reset_calendar_scroll
+    mode: restart
+    then:
+      - delay: 2min
+      - lambda: |-
+          if (lv_obj_get_scroll_y(id(calendar_panel)) > 0) {
+            lv_obj_scroll_to_y(id(calendar_panel), 0, LV_ANIM_ON);
+          }
+
+  - id: update_alert_icon
+    then:
+      - lvgl.widget.update:
+          id: status_medication
+          hidden: !lambda |-
+            return !id(alert_take_medication).state;
+      - lvgl.widget.update:
+          id: status_mail
+          hidden: !lambda |-
+            float count = id(important_mail_count).state;
+            if (std::isnan(count))
+              count = 0.0f;
+            return !(count > 0.0f);
+      - lvgl.widget.update:
+          id: status_washer
+          hidden: !lambda |-
+            return !id(alert_washing_ended).state;
+      - lvgl.widget.update:
+          id: status_collect_mail
+          hidden: !lambda |-
+            return !id(alert_collect_mail).state;
+  - id: sync_home_mode_dropdown
+    then:
+      - if:
+          condition:
+            lambda: |-
+              std::string s = id(home_mode_ha).state;
+              return s == "Sleeping" || s == "Waking" || s == "Home" || s == "TV" ||
+                     s == "Desk" || s == "Bench" || s == "Away" || s == "Leaving";
+          then:
+            - lvgl.dropdown.update:
+                id: home_mode_dropdown
+                selected_index: !lambda |-
+                  std::string s = id(home_mode_ha).state;
+                  if (s == "Sleeping") return 0;
+                  if (s == "Waking") return 1;
+                  if (s == "Home") return 2;
+                  if (s == "TV") return 3;
+                  if (s == "Desk") return 4;
+                  if (s == "Bench") return 5;
+                  if (s == "Away") return 6;
+                  return 7;
+  - id: sync_home_alarm_icon
+    then:
+      - if:
+          condition:
+            lambda: |-
+              std::string s = id(home_alarm_state).state;
+              return s == "disarmed";
+          then:
+            - lvgl.label.update:
+                id: home_alarm_shield
+                text: "\U000F099E"
+                text_color: 0x9E9E9E
+          else:
+            - if:
+                condition:
+                  lambda: |-
+                    std::string s = id(home_alarm_state).state;
+                    return s == "arming" || s == "pending";
+                then:
+                  - lvgl.label.update:
+                      id: home_alarm_shield
+                      text: "\U000F0ECC"
+                      text_color: 0xFFD54F
+                else:
+                  - if:
+                      condition:
+                        lambda: |-
+                          std::string s = id(home_alarm_state).state;
+                          return s == "triggered" || s == "triggering";
+                      then:
+                        - lvgl.label.update:
+                            id: home_alarm_shield
+                            text: "\U000F0ECC"
+                            text_color: 0xEF5350
+                      else:
+                        - if:
+                            condition:
+                              lambda: |-
+                                std::string s = id(home_alarm_state).state;
+                                return s == "armed_away" || s == "armed_home" ||
+                                       s == "armed_night" || s == "armed_vacation" ||
+                                       s == "armed_custom_bypass";
+                            then:
+                              - lvgl.label.update:
+                                  id: home_alarm_shield
+                                  text: "\U000F0565"
+                                  text_color: 0x66BB6A
+  - id: sync_living_room_light_mode_dropdown
+    then:
+      - if:
+          condition:
+            lambda: |-
+              std::string s = id(living_room_light_mode_ha).state;
+              return s == "Home Light" || s == "Desk Light" || s == "Bench Light" ||
+                     s == "Half Bright" || s == "Bright Light";
+          then:
+            - lvgl.dropdown.update:
+                id: living_room_light_mode_dropdown
+                selected_index: !lambda |-
+                  std::string s = id(living_room_light_mode_ha).state;
+                  if (s == "Home Light") return 0;
+                  if (s == "Desk Light") return 1;
+                  if (s == "Bench Light") return 2;
+                  if (s == "Half Bright") return 3;
+                  return 4;
+  - id: apply_tab5_header_layout
+    then:
+      - lvgl.widget.update:
+          id: status_icons
+          align: TOP_RIGHT
+          x: -300
+          y: 12
+      - lvgl.widget.update:
+          id: weather_top_bar
+          align: TOP_LEFT
+          x: 24
+          y: 18
+      - lvgl.widget.update:
+          id: time_label
+          align: TOP_RIGHT
+          x: -24
+          y: 18
+  - id: apply_landscape_layout
+    then:
+      - script.execute: apply_tab5_header_layout
+
+  - id: apply_portrait_layout
+    then:
+      - script.execute: apply_tab5_header_layout
+
+globals:
+  - id: alert_pulse_on
+    type: bool
+    initial_value: "false"
+
+interval:
+  - interval: 5s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return !id(tab5_sleep_mode).state;
+          then:
+            - script.execute: update_status_icons
+  - interval: 500ms
+    then:
+      - lambda: |-
+          id(alert_pulse_on) = !id(alert_pulse_on);
+      - lvgl.widget.update:
+          id: status_medication
+          text_color: !lambda |-
+            return id(alert_pulse_on) ? lv_color_hex(0xFFD54F) : lv_color_hex(0x7A5C00);
+      - lvgl.widget.update:
+          id: status_mail
+          text_color: !lambda |-
+            return id(alert_pulse_on) ? lv_color_hex(0xFFD54F) : lv_color_hex(0x7A5C00);
+      - lvgl.widget.update:
+          id: status_washer
+          text_color: !lambda |-
+            return id(alert_pulse_on) ? lv_color_hex(0xFFD54F) : lv_color_hex(0x7A5C00);
+      - lvgl.widget.update:
+          id: status_collect_mail
+          text_color: !lambda |-
+            return id(alert_pulse_on) ? lv_color_hex(0xFFD54F) : lv_color_hex(0x7A5C00);
+
+
+lvgl:
+  displays:
+    - tab5_display
+  touchscreens:
+    - touchscreen_id: tab5_touch
+  rotation: 270
+  buffer_size: 100%
+  resume_on_input: false
+
+  theme:
+    dropdown:
+      indicator:
+        text_font: mdi_dropdown_64
+  on_landscape:
+    - script.execute: apply_landscape_layout
+  on_portrait:
+    - script.execute: apply_portrait_layout
+  bottom_layer:
+    bg_color: 0x000000
+  top_layer:
+    bg_opa: TRANSP
+    widgets:
+      - obj:
+          id: weather_top_bar
+          align: TOP_LEFT
+          x: 24
+          y: 10
+          width: SIZE_CONTENT
+          height: SIZE_CONTENT
+          bg_opa: TRANSP
+          border_width: 0
+          radius: 0
+          pad_all: 0
+          clickable: false
+          layout:
+            type: flex
+            flex_flow: ROW
+            flex_align_cross: CENTER
+            pad_column: 12px
+          widgets:
+            - label:
+                id: weather_icon_label
+                text: "\U000F0026"
+                text_font: mdi_status_48
+                text_color: 0x03A9F4
+            - label:
+                id: weather_condition_label
+                text: ""
+                text_font: roboto_date_32
+                text_color: 0xFFFFFF
+            - label:
+                id: weather_temp_label
+                text: ""
+                text_font: roboto_date_32
+                text_color: 0xFFFFFF
+      - obj:
+          id: status_icons
+          align: TOP_RIGHT
+          x: -300
+          y: 12
+          width: SIZE_CONTENT
+          height: SIZE_CONTENT
+          bg_opa: TRANSP
+          border_width: 0
+          radius: 0
+          pad_all: 0
+          clickable: false
+          layout:
+            type: flex
+            flex_flow: ROW
+            flex_align_cross: CENTER
+            pad_column: 12px
+          widgets:
+            - label:
+                id: status_medication
+                text: "\U000F0402"
+                text_font: mdi_status_48
+                text_color: 0xFFD54F
+                hidden: true
+                clickable: false
+            - label:
+                id: status_mail
+                text: "\U000F0D42"
+                text_font: mdi_status_48
+                text_color: 0xFFD54F
+                hidden: true
+                clickable: false
+            - label:
+                id: status_washer
+                text: "\U000F072A"
+                text_font: mdi_status_48
+                text_color: 0xFFD54F
+                hidden: true
+                clickable: false
+            - label:
+                id: status_collect_mail
+                text: "\U000F06EE"
+                text_font: mdi_status_48
+                text_color: 0xFFD54F
+                hidden: true
+                clickable: false
+            - label:
+                id: status_ha
+                text: "\U000F07D0"
+                text_font: mdi_status_48
+                text_color: 0x03A9F4
+                clickable: false
+            - label:
+                id: status_ha_off
+                text: "\U000F07D0"
+                text_font: mdi_status_48
+                text_decor: [STRIKETHROUGH]
+                text_color: 0xEF5350
+                hidden: true
+                clickable: false
+            - label:
+                id: status_wifi
+                text: "\U000F05A9"
+                text_font: mdi_status_48
+                text_color: 0x4CAF50
+                clickable: false
+            - label:
+                id: status_wifi_off
+                text: "\U000F05A9"
+                text_font: mdi_status_48
+                text_decor: [STRIKETHROUGH]
+                text_color: 0xEF5350
+                hidden: true
+                clickable: false
+      - dropdown:
+          id: home_mode_dropdown
+          align: TOP_RIGHT
+          x: -132
+          y: 70
+          dir: LEFT
+          width: 500
+          height: 96
+          options:
+            - Sleeping
+            - Waking
+            - Home
+            - TV
+            - Desk
+            - Bench
+            - Away
+            - Leaving
+          selected_index: 3
+          symbol: "\U000F02DC"
+          text_font: roboto_dropdown_64
+          text_align: CENTER
+          text_color: 0xFFFFFF
+          bg_color: 0x0B1726
+          border_width: 2
+          border_color: 0x223A52
+          radius: 999
+          dropdown_list:
+            text_font: roboto_dropdown_64
+            max_height: 420px
+          on_change:
+            then:
+              - homeassistant.action:
+                  action: input_select.select_option
+                  data:
+                    entity_id: input_select.home_mode
+                    option: !lambda |-
+                      static const char *opts[] = {"Sleeping", "Waking", "Home", "TV", "Desk", "Bench", "Away", "Leaving"};
+                      int index = x;
+                      if (index < 0 || index >= static_cast<int>(sizeof(opts) / sizeof(opts[0])))
+                        return std::string("");
+                      return std::string(opts[index]);
+      - button:
+          id: home_alarm_button
+          align: TOP_RIGHT
+          x: -24
+          y: 70
+          width: 96
+          height: 96
+          bg_color: 0x0B1726
+          bg_opa: COVER
+          border_width: 2
+          border_color: 0x223A52
+          radius: 999
+          pad_all: 0
+          clickable: true
+          widgets:
+            - label:
+                id: home_alarm_shield
+                align: CENTER
+                text: "\U000F099E"
+                text_font: mdi_alarm_64
+                text_color: 0x9E9E9E
+                clickable: false
+          on_short_click:
+            then:
+              - if:
+                  condition:
+                    lambda: |-
+                      return id(home_alarm_state).state == "disarmed";
+                  then:
+                    - homeassistant.action:
+                        action: alarm_control_panel.alarm_arm_away
+                        data:
+                          entity_id: alarm_control_panel.home
+                  else:
+                    - if:
+                        condition:
+                          lambda: |-
+                            std::string s = id(home_alarm_state).state;
+                            return s == "armed_away" || s == "armed_home" ||
+                                   s == "armed_night" || s == "armed_vacation" ||
+                                   s == "armed_custom_bypass" || s == "arming" ||
+                                   s == "pending" || s == "triggered" ||
+                                   s == "triggering";
+                        then:
+                          - homeassistant.action:
+                              action: alarm_control_panel.alarm_disarm
+                              data:
+                                entity_id: alarm_control_panel.home
+      - dropdown:
+          id: living_room_light_mode_dropdown
+          align: TOP_RIGHT
+          x: -132
+          y: 180
+          dir: LEFT
+          width: 500
+          height: 96
+          options:
+            - Home Light
+            - Desk Light
+            - Bench Light
+            - Half Bright
+            - Bright Light
+          selected_index: 3
+          symbol: "\U000F04B9"
+          text_font: roboto_dropdown_64
+          text_align: CENTER
+          text_color: 0xFFFFFF
+          bg_color: 0x0B1726
+          border_width: 2
+          border_color: 0x223A52
+          radius: 999
+          dropdown_list:
+            text_font: roboto_dropdown_64
+            max_height: 420px
+          on_change:
+            then:
+              - homeassistant.action:
+                  action: input_select.select_option
+                  data:
+                    entity_id: input_select.living_room_light_mode
+                    option: !lambda |-
+                      static const char *opts[] = {"Home Light", "Desk Light", "Bench Light", "Half Bright", "Bright Light"};
+                      int index = x;
+                      if (index < 0 || index >= static_cast<int>(sizeof(opts) / sizeof(opts[0])))
+                        return std::string("");
+                      return std::string(opts[index]);
+      - button:
+          id: living_room_light_button
+          align: TOP_RIGHT
+          x: -24
+          y: 180
+          width: 96
+          height: 96
+          bg_color: 0x0B1726
+          bg_opa: COVER
+          border_width: 2
+          border_color: 0x223A52
+          radius: 999
+          pad_all: 0
+          clickable: true
+          widgets:
+            - label:
+                id: living_room_light_bulb
+                align: CENTER
+                text: "\U000F0336"
+                text_font: mdi_bulb_64
+                text_color: 0x9E9E9E
+                clickable: false
+          on_short_click:
+            then:
+              - homeassistant.action:
+                  action: input_boolean.toggle
+                  data:
+                    entity_id: input_boolean.living_room_light
+      - label:
+          id: time_label
+          text: "Waiting for time..."
+          text_font: roboto_date_32
+          text_color: 0xFFFFFF
+          align: TOP_RIGHT
+          x: -24
+          y: 18
+          clickable: false
+  pages:
+    - id: hello_page
+      bg_color: 0x000000
+      widgets:
+        - obj:
+            id: calendar_panel
+            align: TOP_LEFT
+            x: 24
+            y: 80
+            width: 620
+            height: 600
+            bg_color: 0x0B1726
+            bg_opa: 0.92
+            border_width: 1
+            border_color: 0x223A52
+            radius: 12
+            pad_all: 0
+            clickable: true
+            scrollable: true
+            scroll_dir: VER
+            scrollbar_mode: "AUTO"
+            on_scroll:
+              - script.execute: reset_calendar_scroll
+            widgets:
+              - obj:
+                  id: calendar_divider
+                  align: TOP_LEFT
+                  x: 144
+                  y: 16
+                  width: 1
+                  height: 1536
+                  bg_color: 0x223A52
+                  border_width: 0
+                  radius: 0
+                  clickable: false
+                  hidden: true
+              - obj:
+                  id: cal_row_0
+                  align: TOP_LEFT
+                  x: 16
+                  y: 16
+                  width: 588
+                  height: 100
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  clickable: false
+                  widgets:
+                    - obj:
+                        id: cal_color_bar_0
+                        align: TOP_LEFT
+                        x: 128
+                        y: 0
+                        width: 2
+                        height: 98
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+                    - obj:
+                        id: cal_today_dot_0
+                        align: TOP_LEFT
+                        x: 0
+                        y: 48
+                        width: 8
+                        height: 8
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 4
+                        clickable: false
+                        hidden: true
+                    - label:
+                        id: cal_day_0
+                        align: TOP_LEFT
+                        x: 8
+                        y: 2
+                        width: 120
+                        height: 28
+                        text: ""
+                        text_font: roboto_mail_24
+                        text_color: 0x8FA6BC
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_date_0
+                        align: TOP_LEFT
+                        x: 8
+                        y: 28
+                        width: 120
+                        height: 56
+                        text: ""
+                        text_font: roboto_date_bold_48
+                        text_color: 0xB8C7D9
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_title_0
+                        align: TOP_LEFT
+                        x: 144
+                        y: 6
+                        width: 436
+                        height: 48
+                        text: ""
+                        text_font: roboto_calendar_36
+                        text_color: 0xF2F6FA
+                        long_mode: CLIP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_time_0
+                        align: TOP_LEFT
+                        x: 144
+                        y: 54
+                        width: 436
+                        height: 40
+                        text: ""
+                        text_font: roboto_time_30
+                        text_color: 0x8FA6BC
+                        pad_bottom: 6px
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - obj:
+                        align: TOP_LEFT
+                        x: 0
+                        y: 98
+                        width: 588
+                        height: 2
+                        bg_color: 0x223A52
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+              - obj:
+                  id: cal_row_1
+                  align: TOP_LEFT
+                  x: 16
+                  y: 116
+                  width: 588
+                  height: 100
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  clickable: false
+                  widgets:
+                    - obj:
+                        id: cal_color_bar_1
+                        align: TOP_LEFT
+                        x: 128
+                        y: 0
+                        width: 2
+                        height: 98
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+                    - obj:
+                        id: cal_today_dot_1
+                        align: TOP_LEFT
+                        x: 0
+                        y: 48
+                        width: 8
+                        height: 8
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 4
+                        clickable: false
+                        hidden: true
+                    - label:
+                        id: cal_day_1
+                        align: TOP_LEFT
+                        x: 8
+                        y: 2
+                        width: 120
+                        height: 28
+                        text: ""
+                        text_font: roboto_mail_24
+                        text_color: 0x8FA6BC
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_date_1
+                        align: TOP_LEFT
+                        x: 8
+                        y: 28
+                        width: 120
+                        height: 56
+                        text: ""
+                        text_font: roboto_date_bold_48
+                        text_color: 0xB8C7D9
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_title_1
+                        align: TOP_LEFT
+                        x: 144
+                        y: 6
+                        width: 436
+                        height: 48
+                        text: ""
+                        text_font: roboto_calendar_36
+                        text_color: 0xF2F6FA
+                        long_mode: CLIP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_time_1
+                        align: TOP_LEFT
+                        x: 144
+                        y: 54
+                        width: 436
+                        height: 40
+                        text: ""
+                        text_font: roboto_time_30
+                        text_color: 0x8FA6BC
+                        pad_bottom: 6px
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - obj:
+                        align: TOP_LEFT
+                        x: 0
+                        y: 98
+                        width: 588
+                        height: 2
+                        bg_color: 0x223A52
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+              - obj:
+                  id: cal_row_2
+                  align: TOP_LEFT
+                  x: 16
+                  y: 216
+                  width: 588
+                  height: 100
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  clickable: false
+                  widgets:
+                    - obj:
+                        id: cal_color_bar_2
+                        align: TOP_LEFT
+                        x: 128
+                        y: 0
+                        width: 2
+                        height: 98
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+                    - obj:
+                        id: cal_today_dot_2
+                        align: TOP_LEFT
+                        x: 0
+                        y: 48
+                        width: 8
+                        height: 8
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 4
+                        clickable: false
+                        hidden: true
+                    - label:
+                        id: cal_day_2
+                        align: TOP_LEFT
+                        x: 8
+                        y: 2
+                        width: 120
+                        height: 28
+                        text: ""
+                        text_font: roboto_mail_24
+                        text_color: 0x8FA6BC
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_date_2
+                        align: TOP_LEFT
+                        x: 8
+                        y: 28
+                        width: 120
+                        height: 56
+                        text: ""
+                        text_font: roboto_date_bold_48
+                        text_color: 0xB8C7D9
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_title_2
+                        align: TOP_LEFT
+                        x: 144
+                        y: 6
+                        width: 436
+                        height: 48
+                        text: ""
+                        text_font: roboto_calendar_36
+                        text_color: 0xF2F6FA
+                        long_mode: CLIP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_time_2
+                        align: TOP_LEFT
+                        x: 144
+                        y: 54
+                        width: 436
+                        height: 40
+                        text: ""
+                        text_font: roboto_time_30
+                        text_color: 0x8FA6BC
+                        pad_bottom: 6px
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - obj:
+                        align: TOP_LEFT
+                        x: 0
+                        y: 98
+                        width: 588
+                        height: 2
+                        bg_color: 0x223A52
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+              - obj:
+                  id: cal_row_3
+                  align: TOP_LEFT
+                  x: 16
+                  y: 316
+                  width: 588
+                  height: 100
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  clickable: false
+                  widgets:
+                    - obj:
+                        id: cal_color_bar_3
+                        align: TOP_LEFT
+                        x: 128
+                        y: 0
+                        width: 2
+                        height: 98
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+                    - obj:
+                        id: cal_today_dot_3
+                        align: TOP_LEFT
+                        x: 0
+                        y: 48
+                        width: 8
+                        height: 8
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 4
+                        clickable: false
+                        hidden: true
+                    - label:
+                        id: cal_day_3
+                        align: TOP_LEFT
+                        x: 8
+                        y: 2
+                        width: 120
+                        height: 28
+                        text: ""
+                        text_font: roboto_mail_24
+                        text_color: 0x8FA6BC
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_date_3
+                        align: TOP_LEFT
+                        x: 8
+                        y: 28
+                        width: 120
+                        height: 56
+                        text: ""
+                        text_font: roboto_date_bold_48
+                        text_color: 0xB8C7D9
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_title_3
+                        align: TOP_LEFT
+                        x: 144
+                        y: 6
+                        width: 436
+                        height: 48
+                        text: ""
+                        text_font: roboto_calendar_36
+                        text_color: 0xF2F6FA
+                        long_mode: CLIP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_time_3
+                        align: TOP_LEFT
+                        x: 144
+                        y: 54
+                        width: 436
+                        height: 40
+                        text: ""
+                        text_font: roboto_time_30
+                        text_color: 0x8FA6BC
+                        pad_bottom: 6px
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - obj:
+                        align: TOP_LEFT
+                        x: 0
+                        y: 98
+                        width: 588
+                        height: 2
+                        bg_color: 0x223A52
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+              - obj:
+                  id: cal_row_4
+                  align: TOP_LEFT
+                  x: 16
+                  y: 416
+                  width: 588
+                  height: 100
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  clickable: false
+                  widgets:
+                    - obj:
+                        id: cal_color_bar_4
+                        align: TOP_LEFT
+                        x: 128
+                        y: 0
+                        width: 2
+                        height: 98
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+                    - obj:
+                        id: cal_today_dot_4
+                        align: TOP_LEFT
+                        x: 0
+                        y: 48
+                        width: 8
+                        height: 8
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 4
+                        clickable: false
+                        hidden: true
+                    - label:
+                        id: cal_day_4
+                        align: TOP_LEFT
+                        x: 8
+                        y: 2
+                        width: 120
+                        height: 28
+                        text: ""
+                        text_font: roboto_mail_24
+                        text_color: 0x8FA6BC
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_date_4
+                        align: TOP_LEFT
+                        x: 8
+                        y: 28
+                        width: 120
+                        height: 56
+                        text: ""
+                        text_font: roboto_date_bold_48
+                        text_color: 0xB8C7D9
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_title_4
+                        align: TOP_LEFT
+                        x: 144
+                        y: 6
+                        width: 436
+                        height: 48
+                        text: ""
+                        text_font: roboto_calendar_36
+                        text_color: 0xF2F6FA
+                        long_mode: CLIP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_time_4
+                        align: TOP_LEFT
+                        x: 144
+                        y: 54
+                        width: 436
+                        height: 40
+                        text: ""
+                        text_font: roboto_time_30
+                        text_color: 0x8FA6BC
+                        pad_bottom: 6px
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - obj:
+                        align: TOP_LEFT
+                        x: 0
+                        y: 98
+                        width: 588
+                        height: 2
+                        bg_color: 0x223A52
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+              - obj:
+                  id: cal_row_5
+                  align: TOP_LEFT
+                  x: 16
+                  y: 516
+                  width: 588
+                  height: 100
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  clickable: false
+                  widgets:
+                    - obj:
+                        id: cal_color_bar_5
+                        align: TOP_LEFT
+                        x: 128
+                        y: 0
+                        width: 2
+                        height: 98
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+                    - obj:
+                        id: cal_today_dot_5
+                        align: TOP_LEFT
+                        x: 0
+                        y: 48
+                        width: 8
+                        height: 8
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 4
+                        clickable: false
+                        hidden: true
+                    - label:
+                        id: cal_day_5
+                        align: TOP_LEFT
+                        x: 8
+                        y: 2
+                        width: 120
+                        height: 28
+                        text: ""
+                        text_font: roboto_mail_24
+                        text_color: 0x8FA6BC
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_date_5
+                        align: TOP_LEFT
+                        x: 8
+                        y: 28
+                        width: 120
+                        height: 56
+                        text: ""
+                        text_font: roboto_date_bold_48
+                        text_color: 0xB8C7D9
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_title_5
+                        align: TOP_LEFT
+                        x: 144
+                        y: 6
+                        width: 436
+                        height: 48
+                        text: ""
+                        text_font: roboto_calendar_36
+                        text_color: 0xF2F6FA
+                        long_mode: CLIP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_time_5
+                        align: TOP_LEFT
+                        x: 144
+                        y: 54
+                        width: 436
+                        height: 40
+                        text: ""
+                        text_font: roboto_time_30
+                        text_color: 0x8FA6BC
+                        pad_bottom: 6px
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - obj:
+                        align: TOP_LEFT
+                        x: 0
+                        y: 98
+                        width: 588
+                        height: 2
+                        bg_color: 0x223A52
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+              - obj:
+                  id: cal_row_6
+                  align: TOP_LEFT
+                  x: 16
+                  y: 616
+                  width: 588
+                  height: 100
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  clickable: false
+                  widgets:
+                    - obj:
+                        id: cal_color_bar_6
+                        align: TOP_LEFT
+                        x: 128
+                        y: 0
+                        width: 2
+                        height: 98
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+                    - obj:
+                        id: cal_today_dot_6
+                        align: TOP_LEFT
+                        x: 0
+                        y: 48
+                        width: 8
+                        height: 8
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 4
+                        clickable: false
+                        hidden: true
+                    - label:
+                        id: cal_day_6
+                        align: TOP_LEFT
+                        x: 8
+                        y: 2
+                        width: 120
+                        height: 28
+                        text: ""
+                        text_font: roboto_mail_24
+                        text_color: 0x8FA6BC
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_date_6
+                        align: TOP_LEFT
+                        x: 8
+                        y: 28
+                        width: 120
+                        height: 56
+                        text: ""
+                        text_font: roboto_date_bold_48
+                        text_color: 0xB8C7D9
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_title_6
+                        align: TOP_LEFT
+                        x: 144
+                        y: 6
+                        width: 436
+                        height: 48
+                        text: ""
+                        text_font: roboto_calendar_36
+                        text_color: 0xF2F6FA
+                        long_mode: CLIP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_time_6
+                        align: TOP_LEFT
+                        x: 144
+                        y: 54
+                        width: 436
+                        height: 40
+                        text: ""
+                        text_font: roboto_time_30
+                        text_color: 0x8FA6BC
+                        pad_bottom: 6px
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - obj:
+                        align: TOP_LEFT
+                        x: 0
+                        y: 98
+                        width: 588
+                        height: 2
+                        bg_color: 0x223A52
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+              - obj:
+                  id: cal_row_7
+                  align: TOP_LEFT
+                  x: 16
+                  y: 716
+                  width: 588
+                  height: 100
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  clickable: false
+                  widgets:
+                    - obj:
+                        id: cal_color_bar_7
+                        align: TOP_LEFT
+                        x: 128
+                        y: 0
+                        width: 2
+                        height: 98
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+                    - obj:
+                        id: cal_today_dot_7
+                        align: TOP_LEFT
+                        x: 0
+                        y: 48
+                        width: 8
+                        height: 8
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 4
+                        clickable: false
+                        hidden: true
+                    - label:
+                        id: cal_day_7
+                        align: TOP_LEFT
+                        x: 8
+                        y: 2
+                        width: 120
+                        height: 28
+                        text: ""
+                        text_font: roboto_mail_24
+                        text_color: 0x8FA6BC
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_date_7
+                        align: TOP_LEFT
+                        x: 8
+                        y: 28
+                        width: 120
+                        height: 56
+                        text: ""
+                        text_font: roboto_date_bold_48
+                        text_color: 0xB8C7D9
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_title_7
+                        align: TOP_LEFT
+                        x: 144
+                        y: 6
+                        width: 436
+                        height: 48
+                        text: ""
+                        text_font: roboto_calendar_36
+                        text_color: 0xF2F6FA
+                        long_mode: CLIP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_time_7
+                        align: TOP_LEFT
+                        x: 144
+                        y: 54
+                        width: 436
+                        height: 40
+                        text: ""
+                        text_font: roboto_time_30
+                        text_color: 0x8FA6BC
+                        pad_bottom: 6px
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - obj:
+                        align: TOP_LEFT
+                        x: 0
+                        y: 98
+                        width: 588
+                        height: 2
+                        bg_color: 0x223A52
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+              - obj:
+                  id: cal_row_8
+                  align: TOP_LEFT
+                  x: 16
+                  y: 816
+                  width: 588
+                  height: 100
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  clickable: false
+                  widgets:
+                    - obj:
+                        id: cal_color_bar_8
+                        align: TOP_LEFT
+                        x: 128
+                        y: 0
+                        width: 2
+                        height: 98
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+                    - obj:
+                        id: cal_today_dot_8
+                        align: TOP_LEFT
+                        x: 0
+                        y: 48
+                        width: 8
+                        height: 8
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 4
+                        clickable: false
+                        hidden: true
+                    - label:
+                        id: cal_day_8
+                        align: TOP_LEFT
+                        x: 8
+                        y: 2
+                        width: 120
+                        height: 28
+                        text: ""
+                        text_font: roboto_mail_24
+                        text_color: 0x8FA6BC
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_date_8
+                        align: TOP_LEFT
+                        x: 8
+                        y: 28
+                        width: 120
+                        height: 56
+                        text: ""
+                        text_font: roboto_date_bold_48
+                        text_color: 0xB8C7D9
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_title_8
+                        align: TOP_LEFT
+                        x: 144
+                        y: 6
+                        width: 436
+                        height: 48
+                        text: ""
+                        text_font: roboto_calendar_36
+                        text_color: 0xF2F6FA
+                        long_mode: CLIP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_time_8
+                        align: TOP_LEFT
+                        x: 144
+                        y: 54
+                        width: 436
+                        height: 40
+                        text: ""
+                        text_font: roboto_time_30
+                        text_color: 0x8FA6BC
+                        pad_bottom: 6px
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - obj:
+                        align: TOP_LEFT
+                        x: 0
+                        y: 98
+                        width: 588
+                        height: 2
+                        bg_color: 0x223A52
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+              - obj:
+                  id: cal_row_9
+                  align: TOP_LEFT
+                  x: 16
+                  y: 916
+                  width: 588
+                  height: 100
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  clickable: false
+                  widgets:
+                    - obj:
+                        id: cal_color_bar_9
+                        align: TOP_LEFT
+                        x: 128
+                        y: 0
+                        width: 2
+                        height: 98
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+                    - obj:
+                        id: cal_today_dot_9
+                        align: TOP_LEFT
+                        x: 0
+                        y: 48
+                        width: 8
+                        height: 8
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 4
+                        clickable: false
+                        hidden: true
+                    - label:
+                        id: cal_day_9
+                        align: TOP_LEFT
+                        x: 8
+                        y: 2
+                        width: 120
+                        height: 28
+                        text: ""
+                        text_font: roboto_mail_24
+                        text_color: 0x8FA6BC
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_date_9
+                        align: TOP_LEFT
+                        x: 8
+                        y: 28
+                        width: 120
+                        height: 56
+                        text: ""
+                        text_font: roboto_date_bold_48
+                        text_color: 0xB8C7D9
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_title_9
+                        align: TOP_LEFT
+                        x: 144
+                        y: 6
+                        width: 436
+                        height: 48
+                        text: ""
+                        text_font: roboto_calendar_36
+                        text_color: 0xF2F6FA
+                        long_mode: CLIP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_time_9
+                        align: TOP_LEFT
+                        x: 144
+                        y: 54
+                        width: 436
+                        height: 40
+                        text: ""
+                        text_font: roboto_time_30
+                        text_color: 0x8FA6BC
+                        pad_bottom: 6px
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - obj:
+                        align: TOP_LEFT
+                        x: 0
+                        y: 98
+                        width: 588
+                        height: 2
+                        bg_color: 0x223A52
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+              - obj:
+                  id: cal_row_10
+                  align: TOP_LEFT
+                  x: 16
+                  y: 1016
+                  width: 588
+                  height: 100
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  clickable: false
+                  widgets:
+                    - obj:
+                        id: cal_color_bar_10
+                        align: TOP_LEFT
+                        x: 128
+                        y: 0
+                        width: 2
+                        height: 98
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+                    - obj:
+                        id: cal_today_dot_10
+                        align: TOP_LEFT
+                        x: 0
+                        y: 48
+                        width: 8
+                        height: 8
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 4
+                        clickable: false
+                        hidden: true
+                    - label:
+                        id: cal_day_10
+                        align: TOP_LEFT
+                        x: 8
+                        y: 2
+                        width: 120
+                        height: 28
+                        text: ""
+                        text_font: roboto_mail_24
+                        text_color: 0x8FA6BC
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_date_10
+                        align: TOP_LEFT
+                        x: 8
+                        y: 28
+                        width: 120
+                        height: 56
+                        text: ""
+                        text_font: roboto_date_bold_48
+                        text_color: 0xB8C7D9
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_title_10
+                        align: TOP_LEFT
+                        x: 144
+                        y: 6
+                        width: 436
+                        height: 48
+                        text: ""
+                        text_font: roboto_calendar_36
+                        text_color: 0xF2F6FA
+                        long_mode: CLIP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_time_10
+                        align: TOP_LEFT
+                        x: 144
+                        y: 54
+                        width: 436
+                        height: 40
+                        text: ""
+                        text_font: roboto_time_30
+                        text_color: 0x8FA6BC
+                        pad_bottom: 6px
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - obj:
+                        align: TOP_LEFT
+                        x: 0
+                        y: 98
+                        width: 588
+                        height: 2
+                        bg_color: 0x223A52
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+              - obj:
+                  id: cal_row_11
+                  align: TOP_LEFT
+                  x: 16
+                  y: 1116
+                  width: 588
+                  height: 100
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  clickable: false
+                  widgets:
+                    - obj:
+                        id: cal_color_bar_11
+                        align: TOP_LEFT
+                        x: 128
+                        y: 0
+                        width: 2
+                        height: 98
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 0
+                        clickable: false
+                    - obj:
+                        id: cal_today_dot_11
+                        align: TOP_LEFT
+                        x: 0
+                        y: 48
+                        width: 8
+                        height: 8
+                        bg_color: 0x2196F3
+                        border_width: 0
+                        radius: 4
+                        clickable: false
+                        hidden: true
+                    - label:
+                        id: cal_day_11
+                        align: TOP_LEFT
+                        x: 8
+                        y: 2
+                        width: 120
+                        height: 28
+                        text: ""
+                        text_font: roboto_mail_24
+                        text_color: 0x8FA6BC
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_date_11
+                        align: TOP_LEFT
+                        x: 8
+                        y: 28
+                        width: 120
+                        height: 56
+                        text: ""
+                        text_font: roboto_date_bold_48
+                        text_color: 0xB8C7D9
+                        text_align: CENTER
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_title_11
+                        align: TOP_LEFT
+                        x: 144
+                        y: 6
+                        width: 436
+                        height: 48
+                        text: ""
+                        text_font: roboto_calendar_36
+                        text_color: 0xF2F6FA
+                        long_mode: CLIP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - label:
+                        id: cal_time_11
+                        align: TOP_LEFT
+                        x: 144
+                        y: 54
+                        width: 436
+                        height: 40
+                        text: ""
+                        text_font: roboto_time_30
+                        text_color: 0x8FA6BC
+                        pad_bottom: 6px
+                        long_mode: WRAP
+                        bg_opa: TRANSP
+                        border_width: 0
+                        clickable: false
+                    - obj:
+                        align: TOP_LEFT
+                        x: 0
+                        y: 98
+                        width: 588
+                        height: 2
+                        bg_color: 0x223A52
+                        border_width: 0
+                        radius: 0
+                        clickable: false

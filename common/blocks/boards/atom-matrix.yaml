@@ -1,0 +1,44 @@
+# Building block — M5Stack Atom Matrix board definition and revision detection.
+# Hardware: ESP32-PICO-D4, 5x5 WS2812 on GPIO27, IMU on I2C (SDA 25 / SCL 21).
+#
+# Two revisions in the field, distinguished only by the IMU at boot:
+#   Atom Matrix v1.1 - BMI270  : CHIP_ID 0x24 at I2C reg 0x00
+#   Atom Matrix v1    - MPU6886: WHO_AM_I 0x19 at I2C reg 0x75
+# The probe publishes "Board Revision" so the actual hardware can be confirmed
+# from Home Assistant instead of assumed from the case.
+
+esp32:
+  board: m5stack-atom
+
+i2c:
+  id: imu_bus
+  sda: GPIO25
+  scl: GPIO21
+  scan: true
+
+esphome:
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          uint8_t id00 = 0, id75 = 0, reg = 0x00;
+          id(imu_bus).write_readv(0x68, &reg, 1, &id00, 1);
+          reg = 0x75;
+          id(imu_bus).write_readv(0x68, &reg, 1, &id75, 1);
+          std::string rev;
+          if (id00 == 0x24) {
+            rev = "Atom Matrix v1.1 (ESP32-PICO-D4, BMI270, 5x5 WS2812)";
+          } else if (id75 == 0x19) {
+            rev = "Atom Matrix v1 (ESP32-PICO-D4, MPU6886, 5x5 WS2812)";
+          } else {
+            rev = "M5Stack Atom Matrix (ESP32-PICO-D4, IMU not detected)";
+          }
+          ESP_LOGI("board_rev", "%s | reg0x00=0x%02X reg0x75=0x%02X", rev.c_str(), id00, id75);
+          id(board_revision).publish_state(rev);
+
+text_sensor:
+  - platform: template
+    name: Board
+    id: board_revision
+    entity_category: diagnostic
+    update_interval: never

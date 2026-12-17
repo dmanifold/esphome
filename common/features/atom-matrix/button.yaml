@@ -1,0 +1,21 @@
+# Shared feature: front button beneath the LED matrix (M5Stack Atom Matrix)
+# Hardware: GPIO39, input-only, pulled low when pressed.
+#
+# Deliberately plain: this exposes the button to Home Assistant as a binary
+# sensor and nothing more. There are no taps, double taps or long presses in
+# the firmware — all behaviour belongs to automations in Home Assistant, so
+# changing what the button does never needs a reflash.
+
+substitutions:
+  button_name: Button
+  button_pin: GPIO39
+
+binary_sensor:
+  - platform: gpio
+    id: matrix_button
+    name: ${button_name}
+    pin:
+      number: ${button_pin}
+      inverted: true
+      mode:
+        input: true

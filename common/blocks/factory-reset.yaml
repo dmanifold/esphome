@@ -1,0 +1,8 @@
+# Building block — factory reset button.
+# Optional and deliberately separate: it wipes stored state, so only include
+# it on devices where that recovery path is wanted.
+
+button:
+  - platform: factory_reset
+    name: Factory Reset
+    entity_category: config

@@ -1,0 +1,196 @@
+# Feature: M5Stack Voice Pyramid voice assistant for Atom Matrix (ESP32-PICO-D4).
+# Hardware (Voice Pyramid base, https://docs.m5stack.com/en/atom/Voice_Pyramid):
+#   ES8311 DAC (0x18), ES7210 ADC (0x40), SI5351 clock (0x60), AW87559 amp (0x5B),
+#   STM32 touch/RGB controller (0x1A) — all on the Atom I2C bus.
+#
+# Uses M5Stack ESPHome external components for the Pyramid hardware where possible:
+#   github://m5stack/esphome-yaml/components (aw87559, si5351, pyramidrgb, pyramidtouch)
+#
+# Pin mapping (Atom Matrix / original Atom ESP32 bus, not AtomS3R):
+#   I2C:  SDA GPIO25 / SCL GPIO21 (reuses existing imu_bus)
+#   I2S:  BCLK GPIO19 / LRCLK GPIO33 / DIN(GPIO23) mic / DOUT(GPIO22) speaker
+#
+# NOTE: This is the ESP32-safe native ESPHome voice-assistant stack (Atom-Echo style).
+# The AtomS3R esp_audio_stack/AEC/sendspin reference config is not used because the
+# Atom Matrix (ESP32-PICO-D4, no PSRAM) does not match that platform.
+
+external_components:
+  # Pyramid touch/RGB drivers (M5Stack esphome-yaml repo)
+  - source: github://m5stack/esphome-yaml@main
+    components: [pyramidrgb, pyramidtouch]
+    refresh: 0s
+  # SI5351 clock + AW87559 amp (M5Stack esphome fork, Voice Pyramid branch)
+  - source: github://m5stack/esphome@feat-voice-pyramid
+    components: [si5351, aw87559]
+    refresh: 0s
+
+# --- Voice Pyramid audio hardware (on existing imu_bus I2C) ---
+
+aw87559:
+  id: audio_amp
+  i2c_id: imu_bus
+  address: 0x5B
+
+si5351:
+  # Si5351A-B-GTR (10-MSOP). CLK1 feeds I2S_MCLK_DAC (ES8311) and I2S_MCLK_ADC (ES7210).
+  id: clock_gen
+  i2c_id: imu_bus
+  address: 0x60
+  variant: a
+  package: msop10
+  crystal:
+    frequency: 27MHz
+    load_capacitance: 10pF
+  clocks:
+    - pin: CLK1
+      frequency: 6.144MHz
+
+audio_dac:
+  - platform: es8311
+    id: es8311_dac
+    i2c_id: imu_bus
+    address: 0x18
+    bits_per_sample: 16bit
+    sample_rate: 16000
+
+audio_adc:
+  - platform: es7210
+    id: es7210_adc
+    i2c_id: imu_bus
+    address: 0x40
+    bits_per_sample: 16bit
+    sample_rate: 16000
+
+# --- I2S audio bus (Atom Matrix / Atom ESP32 pins) ---
+
+i2s_audio:
+  - id: i2s_audio_bus
+    i2s_lrclk_pin: GPIO33
+    i2s_bclk_pin: GPIO19
+
+microphone:
+  - platform: i2s_audio
+    id: pyramid_microphone
+    i2s_audio_id: i2s_audio_bus
+    i2s_din_pin: GPIO23
+    adc_type: external
+    pdm: false
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    channel: left
+
+speaker:
+  - platform: i2s_audio
+    id: pyramid_speaker
+    i2s_audio_id: i2s_audio_bus
+    i2s_dout_pin: GPIO22
+    dac_type: external
+    audio_dac: es8311_dac
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    channel: mono
+
+# --- Voice assistant (native ESPHome, ESP32-safe) ---
+
+micro_wake_word:
+  id: mww
+  microphone: pyramid_microphone
+  models:
+    - model: okay_nabu
+      id: okay_nabu
+  on_wake_word_detected:
+    - voice_assistant.start:
+        wake_word: !lambda return wake_word;
+
+voice_assistant:
+  id: va
+  microphone: pyramid_microphone
+  speaker: pyramid_speaker
+  micro_wake_word: mww
+  use_wake_word: false
+  noise_suppression_level: 2
+  auto_gain: 31dBFS
+  volume_multiplier: 2.0
+  on_end:
+    - wait_until:
+        not:
+          voice_assistant.is_running:
+    - micro_wake_word.start:
+  on_error:
+    - micro_wake_word.start:
+
+# --- Pyramid touch inputs (STM32 controller at 0x1A) ---
+
+sensor:
+  - platform: pyramidtouch
+    i2c_id: imu_bus
+    address: 0x1A
+    update_interval: 50ms
+    touch1:
+      name: "Touch 1"
+    touch2:
+      name: "Touch 2"
+    touch3:
+      name: "Touch 3"
+    touch4:
+      name: "Touch 4"
+
+# --- Pyramid RGB strips (STM32 controller at 0x1A) ---
+
+pyramidrgb:
+  - id: pyramid_rgb1
+    i2c_id: imu_bus
+    address: 0x1A
+    strip: 1
+    brightness: 80
+  - id: pyramid_rgb2
+    i2c_id: imu_bus
+    address: 0x1A
+    strip: 2
+    brightness: 80
+
+output:
+  - platform: pyramidrgb
+    id: pyramid_rgb1_red
+    pyramidrgb_id: pyramid_rgb1
+    channel: 0
+    color: red
+  - platform: pyramidrgb
+    id: pyramid_rgb1_green
+    pyramidrgb_id: pyramid_rgb1
+    channel: 0
+    color: green
+  - platform: pyramidrgb
+    id: pyramid_rgb1_blue
+    pyramidrgb_id: pyramid_rgb1
+    channel: 0
+    color: blue
+  - platform: pyramidrgb
+    id: pyramid_rgb2_red
+    pyramidrgb_id: pyramid_rgb2
+    channel: 0
+    color: red
+  - platform: pyramidrgb
+    id: pyramid_rgb2_green
+    pyramidrgb_id: pyramid_rgb2
+    channel: 0
+    color: green
+  - platform: pyramidrgb
+    id: pyramid_rgb2_blue
+    pyramidrgb_id: pyramid_rgb2
+    channel: 0
+    color: blue
+
+light:
+  - platform: rgb
+    name: "Pyramid RGB 1"
+    id: pyramid_rgb1_light
+    red: pyramid_rgb1_red
+    green: pyramid_rgb1_green
+    blue: pyramid_rgb1_blue
+  - platform: rgb
+    name: "Pyramid RGB 2"
+    id: pyramid_rgb2_light
+    red: pyramid_rgb2_red
+    green: pyramid_rgb2_green
+    blue: pyramid_rgb2_blue

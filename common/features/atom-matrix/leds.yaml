@@ -1,0 +1,52 @@
+# Shared feature: 5x5 RGB matrix (M5Stack Atom Matrix)
+# Hardware: 25 x WS2812C-2020, data GPIO27, GRB channel order.
+# M5Stack warn that sustained full brightness overheats the LEDs and can
+# damage the acrylic — leave headroom and raise brightness deliberately.
+
+substitutions:
+  matrix_name: Matrix
+  matrix_pin: GPIO27
+  matrix_num_leds: "25"
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: matrix_leds
+    name: ${matrix_name}
+    pin: ${matrix_pin}
+    num_leds: ${matrix_num_leds}
+    chipset: ws2812
+    channel_colors: GRB
+    restore_state: all
+    default_transition_length: 250ms
+    max_refresh_rate: 20ms
+    effects:
+      - addressable_rainbow:
+          name: Rainbow
+          speed: 10
+          width: 50
+      - addressable_color_wipe:
+          name: Colour Wipe
+          colors:
+            - red: 0%
+              green: 55%
+              blue: 100%
+              num_leds: 25
+              gradient: true
+            - red: 100%
+              green: 20%
+              blue: 60%
+              num_leds: 25
+              gradient: true
+          add_led_interval: 40ms
+      - addressable_scan:
+          name: Scan
+          move_interval: 60ms
+          scan_width: 3
+      - addressable_twinkle:
+          name: Twinkle
+          twinkle_probability: 5%
+          progress_interval: 8ms
+      - addressable_flicker:
+          name: Flicker
+          update_interval: 30ms
+          intensity: 20%

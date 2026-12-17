@@ -1,0 +1,28 @@
+# Building block — Tab5 connectivity (network, API and OTA).
+# Tab5-specific rather than common/blocks/connectivity.yaml: logging uses the
+# USB_SERIAL_JTAG UART, Wi-Fi power saving is HIGH, and the UI scripts reference
+# the explicit tab5_wifi / tab5_api IDs.
+#
+# Requires: wifi_ssid, wifi_password, esphome_api_encryption_key,
+#           esphome_ota_password, fallback_ap_password in secrets.yaml.
+
+logger:
+  level: DEBUG
+  hardware_uart: USB_SERIAL_JTAG
+
+wifi:
+  id: tab5_wifi
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    password: !secret fallback_ap_password
+  power_save_mode: HIGH
+
+api:
+  id: tab5_api
+  encryption:
+    key: !secret esphome_api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret esphome_ota_password
