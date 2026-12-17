@@ -9,3 +9,6 @@ secrets*.yaml
 .device-builder*.json
 .device-builder*.json.lock
 .esphome/
+
+# Downloaded vendor docs/datasheets — keep locally, do not commit
+docs/**/datasheets/

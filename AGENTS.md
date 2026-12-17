@@ -111,3 +111,4 @@ Notes: keep credentials as `!secret` references; `esphome: on_boot` cannot be me
 
 - Device/board/attachment docs and local datasheets: `/homeassistant/esphome/docs/` (brand-organized; see `docs/README.md`).
 - **Use local docs first:** before searching online for ESPHome/device/board/attachment/datasheet information, check `/homeassistant/esphome/docs/` (and existing local YAML/common package configs) first. Search online only when local docs are missing or insufficient; prefer official vendor/manufacturer sources (e.g. M5Stack docs, Nabu Casa, Espressif).
+- **Downloaded docs (local only, not committed):** when downloading original vendor/manufacturer documentation for future reference, save it under `docs/<brand>/datasheets/` and **do not commit** it. Add the original source URL and a local link to `docs/downloaded-docs-sources.md`.

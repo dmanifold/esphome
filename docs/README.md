@@ -2,6 +2,11 @@
 
 Documentation for devices configured in `/homeassistant/esphome`, organized by **brand**. Each brand folder has a `README.md` with official online docs and GitHub repos.
 
+## Overview
+
+- [Device hardware overview](device-hardware-overview.md) — Mermaid diagram of power/compute/memory for all installed devices.
+- [Downloaded docs — original locations](downloaded-docs-sources.md) — source/original location links for all downloaded datasheets/PDFs.
+
 ## Brands
 
 - [`m5stack/`](m5stack/README.md) — M5Stack devices, boards/modules, attachments (Atom Matrix, Tab5, Voice Pyramid).
