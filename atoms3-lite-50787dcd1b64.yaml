@@ -1,15 +1,14 @@
-# M5Stack AtomS3-Lite (SKU C124) — TEMPORARY bring-up config.
-# Purpose: flash over USB to obtain the eFuse MAC, then rename to
-# atoms3-lite-<mac12lower>.yaml per local ESPHome naming convention.
+# M5Stack AtomS3-Lite (SKU C124)
 # Hardware: ESP32-S3FN8 (8MB flash, no PSRAM), WS2812C-2020 RGB (GPIO35),
-# button (GPIO41, active low), IR transmitter (GPIO4).
+# button (GPIO41, active low), IR transmitter (GPIO4), HY2.0-4P Grove.
+# MAC (eFuse): 50:78:7D:CD:1B:64 (used as hostname/device identity).
 
 substitutions:
   fallback_ap_ssid: "AtomS3-Lite Fallback"
 
 esphome:
   name: atoms3-lite-50787dcd1b64
-  friendly_name: M5Stack AtomS3-Lite (TEMP)
+  friendly_name: "M5Stack AtomS3-Lite (50787DCD1B64)"
 
 packages:
   connectivity: !include common/blocks/connectivity.yaml
