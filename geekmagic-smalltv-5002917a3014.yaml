@@ -1,0 +1,34 @@
+# GeekMagic SmallTV
+# Hardware: ESP8266 ESP-12E, 1.54" 240x240 ST7789V display, PWM backlight on GPIO5.
+# MAC 50:02:91:7A:30:14
+# Pages: Diagnostics, Clock Only, Weather and Time, Solar Power.
+#
+# Reusable code lives under common/, split into building blocks and features:
+#   common/blocks/connectivity.yaml                  network, API, OTA (any device)
+#   common/blocks/diagnostics.yaml                   status, restart, safe mode, health (any device)
+#   common/blocks/web-server.yaml                    local web UI
+#   common/blocks/factory-reset.yaml                 factory reset button
+#   common/blocks/boards/geekmagic-smalltv.yaml      chip, SPI bus, board sensor
+#   common/features/geekmagic-smalltv/display.yaml   display, fonts, pages, backlight
+
+substitutions:
+  # Also used inside the display lambda, so it must exist as a substitution.
+  friendly_name: "GeekMagic SmallTV (5002917A3014)"
+  fallback_ap_ssid: "GeekMagic SmallTV Fallback"
+  site_name: "Tywysog Bach"
+  met_weather_entity: sensor.met_office_normanton_spring_weather_3_hourly
+  met_temperature_entity: sensor.met_office_normanton_spring_temperature_3_hourly
+  met_precip_entity: sensor.met_office_normanton_spring_probability_of_precipitation_3_hourly
+
+esphome:
+  name: geekmagic-smalltv-5002917a3014
+  friendly_name: ${friendly_name}
+  min_version: 2026.11.0
+
+packages:
+  connectivity: !include common/blocks/connectivity.yaml
+  diagnostics: !include common/blocks/diagnostics.yaml
+  web_server: !include common/blocks/web-server.yaml
+  factory_reset: !include common/blocks/factory-reset.yaml
+  board: !include common/blocks/boards/geekmagic-smalltv.yaml
+  display: !include common/features/geekmagic-smalltv/display.yaml

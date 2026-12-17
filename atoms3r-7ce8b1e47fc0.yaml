@@ -1,0 +1,18 @@
+# M5Stack AtomS3R
+# Hardware: ESP32-S3-PICO-1-N8R8, 0.85" 128x128 ST7735, LP5562 backlight (I2C),
+#           BMI270 IMU, user button GPIO41.
+
+substitutions:
+  fallback_ap_ssid: "AtomS3R Fallback"
+
+esphome:
+  name: atoms3r-7ce8b1e47fc0
+  friendly_name: M5Stack AtomS3R (7CE8B1E47FC0)
+  min_version: 2026.11.0
+
+packages:
+  connectivity: !include common/blocks/connectivity.yaml
+  diagnostics: !include common/blocks/diagnostics.yaml
+  board: !include common/blocks/boards/atoms3r.yaml
+  display: !include common/features/atoms3r/display.yaml
+  button: !include common/features/atoms3r/button.yaml

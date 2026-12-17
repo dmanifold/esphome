@@ -1,0 +1,40 @@
+# M5Stack Tab5
+# Hardware: ESP32-P4 + ESP32-C6 co-processor (Wi-Fi/SDIO), ST7123 display,
+# PI4IOE5V6408 expanders, ST25R3916 NFC on Grove PORT.A.
+#
+# Everything reusable lives under common/, one file per concern:
+#   common/blocks/connectivity-tab5.yaml          network, API and OTA (Tab5 hardware)
+#   common/blocks/diagnostics.yaml                restart, safe mode, health entities
+#   common/blocks/boards/m5stack-tab5.yaml        board definition and power wiring
+#   common/features/m5stack-tab5/controls.yaml    power and sleep switches
+#   common/features/m5stack-tab5/nfc.yaml         NFC reader
+#   common/features/m5stack-tab5/sensors.yaml     Home Assistant fed sensors
+#   common/features/m5stack-tab5/display.yaml     display, backlight and fonts
+#   common/features/m5stack-tab5/ui.yaml          LVGL pages and update scripts
+
+esphome:
+  name: m5stack-tab5
+  friendly_name: M5Stack Tab5
+  compile_process_limit: 1
+  project:
+    name: "M5Stack.Tab5"
+    version: "1.0.0"
+  on_boot:
+    priority: -100
+    then:
+      - delay: 1s
+      - script.execute: update_status_icons
+      - script.execute: update_datetime_display
+      - script.execute: update_weather_display
+      - script.execute: update_alert_icon
+      - script.execute: update_calendar_display
+
+packages:
+  connectivity: !include common/blocks/connectivity-tab5.yaml
+  diagnostics: !include common/blocks/diagnostics.yaml
+  board: !include common/blocks/boards/m5stack-tab5.yaml
+  controls: !include common/features/m5stack-tab5/controls.yaml
+  nfc: !include common/features/m5stack-tab5/nfc.yaml
+  sensors: !include common/features/m5stack-tab5/sensors.yaml
+  display: !include common/features/m5stack-tab5/display.yaml
+  ui: !include common/features/m5stack-tab5/ui.yaml

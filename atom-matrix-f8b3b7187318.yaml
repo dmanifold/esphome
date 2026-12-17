@@ -1,0 +1,24 @@
+# M5Stack Atom Matrix v1.1
+# Hardware: ESP32-PICO-D4, BMI270 IMU, 25 x WS2812C-2020 matrix on GPIO27.
+#
+# Everything reusable lives under common/, one file per concern:
+#   common/blocks/connectivity.yaml     network, API and OTA (any device)
+#   common/blocks/diagnostics.yaml      restart, safe mode, health entities (any device)
+#   common/blocks/boards/atom-matrix.yaml     board definition + IMU revision probe
+#   common/features/atom-matrix/leds.yaml      matrix colour and effects
+#   common/features/atom-matrix/button.yaml    front button, no on-device behaviour
+
+substitutions:
+  fallback_ap_ssid: "Atom Matrix Fallback"
+
+esphome:
+  name: atom-matrix-f8b3b7187318
+  friendly_name: M5Stack Atom Matrix (F8B3B7187318)
+  min_version: 2026.11.0
+
+packages:
+  connectivity: !include common/blocks/connectivity.yaml
+  diagnostics: !include common/blocks/diagnostics.yaml
+  board: !include common/blocks/boards/atom-matrix.yaml
+  leds: !include common/features/atom-matrix/leds.yaml
+  button: !include common/features/atom-matrix/button.yaml
