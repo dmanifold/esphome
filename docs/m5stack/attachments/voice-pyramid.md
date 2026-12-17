@@ -5,7 +5,12 @@ This is an M5Stack **attachment/base** for the Atom series.
 - **Atom Matrix (installed):** reusable ESPHome feature package exists at `esphome/common/features/atom-matrix/voice-pyramid.yaml` (not included by default Atom Matrix configs).
 - **AtomS3R (installed, 2 units):** configured via `esphome/common/features/atoms3r/voice-pyramid.yaml` (tailored from M5Stack `atoms3r-voice-pyramid-satellite` reference) and included by `atoms3r-7ce8b1e47fc0.yaml` / `atoms3r-b43a45bcaef8.yaml`.
 
-- **AtomS3-Lite (installed, 1 unit, 50787DCD1B64):** physically can sit on the Voice Pyramid base, but the AtomS3R feature-parity ESPHome stack is **not supported** on AtomS3-Lite. Reason (2026-12-17, validated): AtomS3-Lite is ESP32-S3FN8 with 8MB flash and **no PSRAM**; the AtomS3R stack (`common/features/atoms3r/voice-pyramid.yaml`) uses `esp_audio_stack` + `esp_aec` (and PSRAM-backed audio buffers/tasks) which require PSRAM. ESPHome validation failed with `This option requires component psram` for `esp_audio_stack`/`esp_aec`. Draft not applied/flashed; AtomS3-Lite kept on non-voice baseline. Use AtomS3R for full Voice Pyramid voice features.
+- **AtomS3-Lite (installed, 1 unit, 50787DCD1B64):** physically can sit on the Voice Pyramid base, but the AtomS3R feature-parity ESPHome stack is **not supported** on AtomS3-Lite.
+  - **Attempt (2026-12-17):** drafted AtomS3-Lite voice-pyramid feature (based on `common/features/atoms3r/voice-pyramid.yaml`, no display/LP5562) and prepared device YAML include swap.
+  - **Validation failure:** ESPHome reported `This option requires component psram` for `esp_audio_stack` / `esp_aec`.
+  - **Cause:** AtomS3-Lite is ESP32-S3FN8 (8MB flash, **no PSRAM**); AtomS3R stack depends on PSRAM-backed audio stack/AEC.
+  - **Undo:** no config applied to device, no OTA/flash, draft removed. Device left on working non-voice baseline.
+  - **Decision:** keep AtomS3-Lite on non-voice baseline; use AtomS3R for full Voice Pyramid voice features.
 
 ## Sources (M5Stack official)
 - Product page: https://docs.m5stack.com/en/atom/Voice_Pyramid
